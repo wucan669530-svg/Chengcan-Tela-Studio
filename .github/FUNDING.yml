@@ -1,0 +1,7 @@
+# GitHub Sponsors / 爱发电 / Ko-fi / 自定义赞赏配置（会在仓库顶部显示 💖 Sponsor 按钮）
+# 启用后点击 GitHub 仓库顶部的 Sponsor 按钮即可直达项目赞赏区。
+
+custom: ["https://github.com/wucan669530-svg/Chengcan-Tela-Studio#sponsor"]
+# github: [wucan669530-svg]
+# ko_fi: YOUR_KOFI_USERNAME
+# custom: ["https://afdian.com/a/YOUR_AFDIAN_ID", "https://github.com/wucan669530-svg/Chengcan-Tela-Studio#sponsor"]

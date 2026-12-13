@@ -1,0 +1,42 @@
+# Binaries, engines, models & user outputs (never commit large weights or personal data)
+engine/
+models/
+outputs/
+user_data/
+dist/
+build/
+release/
+.build_venv/
+*.spec
+runtime/python/*.exe
+runtime/python/*.dll
+runtime/python/*.pyd
+runtime/python/*.zip
+tools/ffmpeg/bin/*.exe
+tools/ffmpeg/bin/*.dll
+
+# Weights, media & caches
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.bin
+*.onnx
+*.mp4
+*.png
+*.jpg
+*.jpeg
+*.wav
+*.part
+!assets/icon.ico
+!assets/preview-*.png
+!assets/sponsor_*.png
+!assets/sponsor_*.jpg
+
+# Python & OS
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db

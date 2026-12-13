@@ -1,0 +1,617 @@
+{
+  "schema_version": 1,
+  "app_name": "澄璨的Tela工作台",
+  "app_name_en": "Chengcan's Tela Studio",
+  "app_version": "2.0.0",
+  "sponsor": {
+    "author_zh": "澄璨",
+    "author_en": "Chengcan",
+    "github_url": "https://github.com/wucan669530-svg/Chengcan-Tela-Studio",
+    "afdian_url": "",
+    "github_sponsors_url": "",
+    "kofi_url": "",
+    "note_zh": "本工作台遵循 MIT 协议完全免费开源；底层引擎 sfumato-ai/tela 遵循 BSL 1.1。如果本工具帮到您创作，欢迎给仓库点亮 Star 或自愿请作者喝杯咖啡！",
+    "note_en": "Free & open-source under the MIT License (underlying sfumato-ai/tela engine is BSL 1.1). If this studio helps your workflow, feel free to star the repo or buy the author a coffee!"
+  },
+  "modes": [
+    {
+      "id": "ref2va",
+      "label": "参考图生视频",
+      "short_desc": "上传人物或场景参考图，通过文字描述生成多主体连贯视频",
+      "output_ext": "mp4",
+      "is_video": true,
+      "supports_refs": true,
+      "supports_audio": true,
+      "supports_first_last": false,
+      "supports_canvas": false
+    },
+    {
+      "id": "t2va",
+      "label": "文生视频",
+      "short_desc": "纯文字描述直接生成带配音的高清视频",
+      "output_ext": "mp4",
+      "is_video": true,
+      "supports_refs": false,
+      "supports_audio": true,
+      "supports_first_last": false,
+      "supports_canvas": false
+    },
+    {
+      "id": "fl2va",
+      "label": "首尾帧视频",
+      "short_desc": "指定首帧（可选尾帧）画面，平滑过渡生成动态视频",
+      "output_ext": "mp4",
+      "is_video": true,
+      "supports_refs": true,
+      "supports_audio": true,
+      "supports_first_last": true,
+      "supports_canvas": false
+    },
+    {
+      "id": "image",
+      "label": "文生图",
+      "short_desc": "根据文字提示或参考图生成单张高质量图像",
+      "output_ext": "png",
+      "is_video": false,
+      "supports_refs": true,
+      "supports_audio": false,
+      "supports_first_last": false,
+      "supports_canvas": false
+    },
+    {
+      "id": "edit",
+      "label": "图像编辑",
+      "short_desc": "上传原图与可选蒙版，按文字要求局部重绘或风格修改",
+      "output_ext": "png",
+      "is_video": false,
+      "supports_refs": true,
+      "supports_audio": false,
+      "supports_first_last": false,
+      "supports_canvas": true
+    }
+  ],
+  "quality_tiers": [
+    {
+      "id": "fast",
+      "label": "极速预览",
+      "icon": "⚡",
+      "desc": "4步快速出片，适合试错构图与动作",
+      "preferred_presets": {
+        "ref2va": "anyflow2-ref2va",
+        "t2va": "anyflow2-t2va"
+      },
+      "params": {
+        "sampler": "euler",
+        "steps": 4,
+        "knots": "",
+        "cfg": 1.0,
+        "shift": "12/3",
+        "spark": "on"
+      }
+    },
+    {
+      "id": "balanced",
+      "label": "均衡推荐",
+      "icon": "✨",
+      "desc": "6步默认均衡曲线，速度与画质兼顾",
+      "preferred_presets": {},
+      "params": {
+        "sampler": "lcm",
+        "steps": 6,
+        "knots": "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0",
+        "cfg": 1.0,
+        "shift": "12/3",
+        "spark": "on"
+      }
+    },
+    {
+      "id": "high",
+      "label": "精细画质",
+      "icon": "🎬",
+      "desc": "12步细化采样，细节与光影更稳定",
+      "preferred_presets": {},
+      "params": {
+        "sampler": "euler",
+        "steps": 12,
+        "knots": "",
+        "cfg": 1.0,
+        "shift": "12/3",
+        "spark": "on"
+      }
+    }
+  ],
+  "image_quality_tiers": [
+    {
+      "id": "balanced",
+      "label": "原生 PDD (6步)",
+      "icon": "✨",
+      "desc": "权重内置 6 步最佳曲线，出图最快最稳",
+      "params": {
+        "native_pdd": true
+      }
+    },
+    {
+      "id": "high",
+      "label": "细节增强 (8步)",
+      "icon": "🎨",
+      "desc": "8 步微调材质与光影细节，适合细腻写实",
+      "params": {
+        "sampler": "euler",
+        "steps": 8,
+        "cfg": 1.0,
+        "shift": "12/3"
+      }
+    },
+    {
+      "id": "ultra",
+      "label": "精细重绘 (12步)",
+      "icon": "💎",
+      "desc": "12 步深度细化，适合复杂光影或非 PDD 模型",
+      "params": {
+        "sampler": "euler",
+        "steps": 12,
+        "cfg": 1.0,
+        "shift": "12/3"
+      }
+    }
+  ],
+  "resolution_presets": {
+    "480p": {
+      "label": "480P 流畅",
+      "ratios": {
+        "16:9": { "width": 832, "height": 480 },
+        "9:16": { "width": 480, "height": 832 },
+        "1:1": { "width": 640, "height": 640 },
+        "4:3": { "width": 736, "height": 544 },
+        "3:4": { "width": 544, "height": 736 }
+      }
+    },
+    "720p": {
+      "label": "720P 标准",
+      "ratios": {
+        "16:9": { "width": 1280, "height": 704 },
+        "9:16": { "width": 704, "height": 1280 },
+        "1:1": { "width": 960, "height": 960 },
+        "4:3": { "width": 1088, "height": 800 },
+        "3:4": { "width": 800, "height": 1088 }
+      }
+    },
+    "1080p": {
+      "label": "1080P 高清",
+      "ratios": {
+        "16:9": { "width": 1920, "height": 1088 },
+        "9:16": { "width": 1088, "height": 1920 },
+        "1:1": { "width": 1344, "height": 1344 },
+        "4:3": { "width": 1600, "height": 1184 },
+        "3:4": { "width": 1184, "height": 1600 }
+      }
+    }
+  },
+  "image_resolution_presets": {
+    "1k": {
+      "label": "1K 标准",
+      "ratios": {
+        "16:9": { "width": 1280, "height": 704 },
+        "9:16": { "width": 704, "height": 1280 },
+        "1:1": { "width": 1024, "height": 1024 },
+        "4:3": { "width": 1152, "height": 864 },
+        "3:4": { "width": 864, "height": 1152 }
+      }
+    },
+    "1.5k": {
+      "label": "1.5K 高清",
+      "ratios": {
+        "16:9": { "width": 1600, "height": 896 },
+        "9:16": { "width": 896, "height": 1600 },
+        "1:1": { "width": 1280, "height": 1280 },
+        "4:3": { "width": 1440, "height": 1088 },
+        "3:4": { "width": 1088, "height": 1440 }
+      }
+    },
+    "2k": {
+      "label": "2K 超清",
+      "ratios": {
+        "16:9": { "width": 1920, "height": 1088 },
+        "9:16": { "width": 1088, "height": 1920 },
+        "1:1": { "width": 1536, "height": 1536 },
+        "4:3": { "width": 1728, "height": 1280 },
+        "3:4": { "width": 1280, "height": 1728 }
+      }
+    }
+  },
+  "aspect_ratios": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+  "duration_presets": [
+    { "id": "3s", "seconds": 3, "frames": 73, "label": "3秒" },
+    { "id": "5s", "seconds": 5, "frames": 121, "label": "5秒" },
+    { "id": "8s", "seconds": 8, "frames": 193, "label": "8秒" },
+    { "id": "10s", "seconds": 10, "frames": 241, "label": "10秒" }
+  ],
+  "fl2va_duration_presets": [
+    { "id": "2s", "seconds": 2, "frames": 49, "label": "2秒" },
+    { "id": "3s", "seconds": 3, "frames": 73, "label": "3秒" },
+    { "id": "5s", "seconds": 5, "frames": 121, "label": "5秒" },
+    { "id": "8s", "seconds": 8, "frames": 193, "label": "8秒" }
+  ],
+  "samplers": [
+    "lcm",
+    "euler",
+    "piflow",
+    "res_multistep",
+    "res_2s",
+    "er_sde",
+    "euler_ancestral",
+    "dpmpp_2m",
+    "dpmpp_2m_sde",
+    "dpmpp_3m_sde"
+  ],
+  "vram_budgets": ["auto", "24gb", "16gb", "14gb", "12gb", "10gb", "8gb", "6gb", "4gb", "3gb"],
+  "ram_budgets": ["auto", "8gb", "10gb", "12gb", "16gb", "22gb", "24gb", "32gb", "48gb", "64gb"],
+  "hardware_profiles": [
+    {
+      "id": "vram6_low",
+      "name_zh": "6G 显存 · 极限省显存",
+      "name_en": "6GB VRAM · Ultra-Low",
+      "vram_label": "6 GB",
+      "ram_label": "≥16 GB",
+      "recommended_tier": "int4",
+      "summary_zh": "适合 RTX 3060 6G 等入门卡；强制 INT4 解码与 480P 短片段，建议下载 INT4 轻量模型组。",
+      "summary_en": "For 6GB GPUs (e.g. RTX 3060 Laptop); locks 480P short clips, INT4 VAE decode, and INT4 weights.",
+      "recommended_model_ids": ["ref2va-int4", "image-int4", "text-int4", "video-vae", "video-vae-int8", "image-vae", "audio-vae"],
+      "apply_params": {
+        "vram_budget": "4gb",
+        "ram_budget": "10gb",
+        "preload_codecs": "off",
+        "vae_video_dec": "int4",
+        "resolution": "480p",
+        "duration_seconds": 3,
+        "quality_tier": "fast",
+        "window_frames": 73
+      },
+      "safe_limits": {
+        "max_res": "480p",
+        "max_seconds": 5,
+        "min_spill_gb": 30
+      },
+      "mode_defaults": {
+        "ref2va": { "resolution": "480p", "duration_seconds": 3, "quality_tier": "fast", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "480p", "max_seconds": 5 },
+        "t2va": { "resolution": "480p", "duration_seconds": 3, "quality_tier": "fast", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "480p", "max_seconds": 5 },
+        "fl2va": { "resolution": "480p", "duration_seconds": 2, "quality_tier": "fast", "aspect_ratio": "16:9", "audio_mode": "none", "max_res": "480p", "max_seconds": 4 },
+        "image": { "resolution": "1k", "quality_tier": "balanced", "aspect_ratio": "3:4", "max_res": "1.5k" },
+        "edit": { "resolution": "match_source", "quality_tier": "balanced", "aspect_ratio": "16:9", "max_edge": 1024, "max_mp": 1.0, "max_res": "1.5k" }
+      }
+    },
+    {
+      "id": "vram8_ram16",
+      "name_zh": "8G 显存 + 16G 内存 · 轻量防爆",
+      "name_en": "8GB VRAM + 16GB RAM · Safe Mode",
+      "vram_label": "8 GB",
+      "ram_label": "16 GB",
+      "recommended_tier": "int4",
+      "summary_zh": "双 8/16 小容量组合；严格限制内存 ≤10GB 防止虚拟内存卡死，强烈建议下载 INT4 主模型与 14.7G INT4 文本编码器。",
+      "summary_en": "Entry 8GB/16GB setup; caps host RAM at 10GB to prevent paging stalls and strongly recommends INT4 weights.",
+      "recommended_model_ids": ["ref2va-int4", "image-int4", "text-int4", "video-vae", "video-vae-int8", "image-vae", "audio-vae"],
+      "apply_params": {
+        "vram_budget": "6gb",
+        "ram_budget": "10gb",
+        "preload_codecs": "off",
+        "vae_video_dec": "int4",
+        "resolution": "480p",
+        "duration_seconds": 3,
+        "quality_tier": "balanced",
+        "window_frames": 73
+      },
+      "safe_limits": {
+        "max_res": "480p",
+        "max_seconds": 5,
+        "min_spill_gb": 30
+      },
+      "mode_defaults": {
+        "ref2va": { "resolution": "480p", "duration_seconds": 3, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "480p", "max_seconds": 5 },
+        "t2va": { "resolution": "480p", "duration_seconds": 3, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "480p", "max_seconds": 5 },
+        "fl2va": { "resolution": "480p", "duration_seconds": 3, "quality_tier": "fast", "aspect_ratio": "16:9", "audio_mode": "none", "max_res": "480p", "max_seconds": 5 },
+        "image": { "resolution": "1k", "quality_tier": "balanced", "aspect_ratio": "3:4", "max_res": "1.5k" },
+        "edit": { "resolution": "match_source", "quality_tier": "balanced", "aspect_ratio": "16:9", "max_edge": 1024, "max_mp": 1.0, "max_res": "1.5k" }
+      }
+    },
+    {
+      "id": "vram8_ram32",
+      "name_zh": "8G 显存 + 32G+ 内存 · 流畅流式",
+      "name_en": "8GB VRAM + 32GB+ RAM · Streaming",
+      "vram_label": "8 GB",
+      "ram_label": "≥32 GB",
+      "recommended_tier": "int4",
+      "summary_zh": "8G 显存配大内存；允许用 22GB 系统内存高速缓存权重卸载，建议主用 INT4 权重跑 480P/5秒。",
+      "summary_en": "8GB VRAM paired with 32GB+ RAM; uses 22GB RAM budget for smooth weight streaming with INT4 models.",
+      "recommended_model_ids": ["ref2va-int4", "image-int4", "text-int4", "video-vae", "video-vae-int8", "image-vae", "audio-vae"],
+      "apply_params": {
+        "vram_budget": "6gb",
+        "ram_budget": "22gb",
+        "preload_codecs": "off",
+        "vae_video_dec": "int4",
+        "resolution": "480p",
+        "duration_seconds": 5,
+        "quality_tier": "balanced",
+        "window_frames": 0
+      },
+      "safe_limits": {
+        "max_res": "720p",
+        "max_seconds": 5,
+        "min_spill_gb": 20
+      },
+      "mode_defaults": {
+        "ref2va": { "resolution": "480p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "720p", "max_seconds": 5 },
+        "t2va": { "resolution": "720p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "720p", "max_seconds": 6 },
+        "fl2va": { "resolution": "480p", "duration_seconds": 3, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "none", "max_res": "720p", "max_seconds": 5 },
+        "image": { "resolution": "1k", "quality_tier": "balanced", "aspect_ratio": "3:4", "max_res": "2k" },
+        "edit": { "resolution": "match_source", "quality_tier": "balanced", "aspect_ratio": "16:9", "max_edge": 1280, "max_mp": 1.2, "max_res": "2k" }
+      }
+    },
+    {
+      "id": "vram12_ram16",
+      "name_zh": "12G 显存 + 16G 内存 · 控内存模式",
+      "name_en": "12GB VRAM + 16GB RAM · RAM-Safe",
+      "vram_label": "12 GB",
+      "ram_label": "16 GB",
+      "recommended_tier": "int4",
+      "summary_zh": "12G 显存足够稳跑 720P，但 16G 内存是瓶颈；锁定内存上限 10GB 并关闭预加载，建议 INT4 权重包。",
+      "summary_en": "12GB VRAM handles 720P, while 16GB RAM is the bottleneck; caps RAM at 10GB and disables codec preload.",
+      "recommended_model_ids": ["ref2va-int4", "image-int4", "text-int4", "video-vae", "video-vae-int8", "image-vae", "audio-vae"],
+      "apply_params": {
+        "vram_budget": "10gb",
+        "ram_budget": "10gb",
+        "preload_codecs": "off",
+        "vae_video_dec": "int8",
+        "resolution": "720p",
+        "duration_seconds": 5,
+        "quality_tier": "balanced",
+        "window_frames": 0
+      },
+      "safe_limits": {
+        "max_res": "720p",
+        "max_seconds": 5,
+        "min_spill_gb": 25
+      },
+      "mode_defaults": {
+        "ref2va": { "resolution": "720p", "duration_seconds": 3, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "720p", "max_seconds": 5 },
+        "t2va": { "resolution": "720p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "720p", "max_seconds": 6 },
+        "fl2va": { "resolution": "720p", "duration_seconds": 3, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "none", "max_res": "720p", "max_seconds": 5 },
+        "image": { "resolution": "1k", "quality_tier": "balanced", "aspect_ratio": "3:4", "max_res": "2k" },
+        "edit": { "resolution": "match_source", "quality_tier": "balanced", "aspect_ratio": "16:9", "max_edge": 1280, "max_mp": 1.2, "max_res": "2k" }
+      }
+    },
+    {
+      "id": "vram12_ram32",
+      "name_zh": "12G 显存 + 32G+ 内存 · 主流甜点",
+      "name_en": "12GB VRAM + 32GB+ RAM · Sweet Spot",
+      "vram_label": "12 GB",
+      "ram_label": "≥32 GB",
+      "recommended_tier": "int4",
+      "summary_zh": "RTX 3060 12G / 4070 / 4070 SUPER 甜点档；稳跑 720P 5~8 秒，推荐 INT4 极速高画质组合。",
+      "summary_en": "Sweet spot for RTX 3060 12G / 4070 / 4070 SUPER with 32GB+ RAM; runs 720P smoothly on INT4 weights.",
+      "recommended_model_ids": ["ref2va-int4", "image-int4", "text-int4", "video-vae", "video-vae-int8", "image-vae", "audio-vae"],
+      "apply_params": {
+        "vram_budget": "10gb",
+        "ram_budget": "24gb",
+        "preload_codecs": "off",
+        "vae_video_dec": "int8",
+        "resolution": "720p",
+        "duration_seconds": 5,
+        "quality_tier": "balanced",
+        "window_frames": 0
+      },
+      "safe_limits": {
+        "max_res": "720p",
+        "max_seconds": 8,
+        "min_spill_gb": 20
+      },
+      "mode_defaults": {
+        "ref2va": { "resolution": "720p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "720p", "max_seconds": 8 },
+        "t2va": { "resolution": "720p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "720p", "max_seconds": 8 },
+        "fl2va": { "resolution": "720p", "duration_seconds": 3, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "none", "max_res": "720p", "max_seconds": 8 },
+        "image": { "resolution": "1.5k", "quality_tier": "balanced", "aspect_ratio": "3:4", "max_res": "2k" },
+        "edit": { "resolution": "match_source", "quality_tier": "balanced", "aspect_ratio": "16:9", "max_edge": 1440, "max_mp": 1.6, "max_res": "2k" }
+      }
+    },
+    {
+      "id": "vram16_ram16",
+      "name_zh": "16G 显存 + 16G 内存 · 显存足/内存紧",
+      "name_en": "16GB VRAM + 16GB RAM · Low RAM",
+      "vram_label": "16 GB",
+      "ram_label": "16 GB",
+      "recommended_tier": "int4",
+      "summary_zh": "显存充裕但主机内存仅 16GB；切勿加载 25.8G INT8 文本编码器，建议配 INT4 编码器并将内存预算压到 10GB。",
+      "summary_en": "16GB VRAM paired with tight 16GB system RAM; use INT4 text encoder and cap host RAM at 10GB.",
+      "recommended_model_ids": ["ref2va-int4", "image-int4", "text-int4", "video-vae", "video-vae-int8", "image-vae", "audio-vae"],
+      "apply_params": {
+        "vram_budget": "14gb",
+        "ram_budget": "10gb",
+        "preload_codecs": "off",
+        "vae_video_dec": "int8",
+        "resolution": "720p",
+        "duration_seconds": 5,
+        "quality_tier": "balanced",
+        "window_frames": 0
+      },
+      "safe_limits": {
+        "max_res": "720p",
+        "max_seconds": 8,
+        "min_spill_gb": 25
+      },
+      "mode_defaults": {
+        "ref2va": { "resolution": "720p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "720p", "max_seconds": 8 },
+        "t2va": { "resolution": "720p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "720p", "max_seconds": 8 },
+        "fl2va": { "resolution": "720p", "duration_seconds": 3, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "none", "max_res": "720p", "max_seconds": 8 },
+        "image": { "resolution": "1.5k", "quality_tier": "balanced", "aspect_ratio": "3:4", "max_res": "2k" },
+        "edit": { "resolution": "match_source", "quality_tier": "balanced", "aspect_ratio": "16:9", "max_edge": 1440, "max_mp": 1.6, "max_res": "2k" }
+      }
+    },
+    {
+      "id": "vram16_ram32",
+      "name_zh": "16G 显存 + 32G 内存 · 黄金平衡",
+      "name_en": "16GB VRAM + 32GB RAM · Balanced Pro",
+      "vram_label": "16 GB",
+      "ram_label": "32 GB",
+      "recommended_tier": "either",
+      "summary_zh": "RTX 4070 Ti SUPER / 4080 + 32G 内存标准配置；兼容 INT8 Pruned（ComfyUI 双通用高画质）与 INT4（更快），稳跑 720P 5~10 秒。",
+      "summary_en": "Ideal for RTX 4070 Ti SUPER / 4080 + 32GB RAM; supports both INT8 Pruned (ComfyUI-shared) and fast INT4 at 720P.",
+      "recommended_model_ids": ["ref2va-int8", "image-int8", "text-int8", "ref2va-int4", "video-vae", "video-vae-int8", "image-vae", "audio-vae"],
+      "apply_params": {
+        "vram_budget": "14gb",
+        "ram_budget": "24gb",
+        "preload_codecs": "off",
+        "vae_video_dec": "int8",
+        "resolution": "720p",
+        "duration_seconds": 5,
+        "quality_tier": "balanced",
+        "window_frames": 0
+      },
+      "safe_limits": {
+        "max_res": "720p",
+        "max_seconds": 10,
+        "min_spill_gb": 20
+      },
+      "mode_defaults": {
+        "ref2va": { "resolution": "720p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "720p", "max_seconds": 10 },
+        "t2va": { "resolution": "720p", "duration_seconds": 8, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "1080p", "max_seconds": 10 },
+        "fl2va": { "resolution": "720p", "duration_seconds": 3, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "none", "max_res": "720p", "max_seconds": 8 },
+        "image": { "resolution": "1.5k", "quality_tier": "balanced", "aspect_ratio": "3:4", "max_res": "2k" },
+        "edit": { "resolution": "match_source", "quality_tier": "balanced", "aspect_ratio": "16:9", "max_edge": 1600, "max_mp": 2.0, "max_res": "2k" }
+      }
+    },
+    {
+      "id": "vram16_ram64",
+      "name_zh": "16G 显存 + 64G+ 内存 · 大内存全速",
+      "name_en": "16GB VRAM + 64GB+ RAM · High RAM",
+      "vram_label": "16 GB",
+      "ram_label": "≥64 GB",
+      "recommended_tier": "int8",
+      "summary_zh": "16G 显存配 64G+ 大内存；开启编码器常驻内存预加载，INT8 Pruned 高画质流水线无缝切换零等待。",
+      "summary_en": "16GB VRAM + 64GB+ RAM; keeps codecs preloaded in host RAM for zero-reload INT8 Pruned pipelines.",
+      "recommended_model_ids": ["ref2va-int8", "fl2va-int8", "image-int8", "text-int8", "video-vae", "video-vae-int8", "image-vae", "audio-vae"],
+      "apply_params": {
+        "vram_budget": "14gb",
+        "ram_budget": "48gb",
+        "preload_codecs": "on",
+        "vae_video_dec": "int8",
+        "resolution": "720p",
+        "duration_seconds": 8,
+        "quality_tier": "balanced",
+        "window_frames": 0
+      },
+      "safe_limits": {
+        "max_res": "1080p",
+        "max_seconds": 12,
+        "min_spill_gb": 15
+      },
+      "mode_defaults": {
+        "ref2va": { "resolution": "720p", "duration_seconds": 8, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "1080p", "max_seconds": 12 },
+        "t2va": { "resolution": "720p", "duration_seconds": 8, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "1080p", "max_seconds": 12 },
+        "fl2va": { "resolution": "720p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "none", "max_res": "1080p", "max_seconds": 10 },
+        "image": { "resolution": "2k", "quality_tier": "balanced", "aspect_ratio": "3:4", "max_res": "2k" },
+        "edit": { "resolution": "match_source", "quality_tier": "balanced", "aspect_ratio": "16:9", "max_edge": 1920, "max_mp": 2.6, "max_res": "2k" }
+      }
+    },
+    {
+      "id": "vram24_plus",
+      "name_zh": "24G+ 显存 · 旗舰满血",
+      "name_en": "24GB+ VRAM · Flagship",
+      "vram_label": "≥24 GB",
+      "ram_label": "≥32 GB",
+      "recommended_tier": "int8",
+      "summary_zh": "RTX 3090 / 4090 / 5090 旗舰配置；开启编解码预加载与全自动显存调度，直出 INT8 高画质与 1080P 长镜头。",
+      "summary_en": "Flagship 24GB+ VRAM (RTX 3090/4090/5090); enables codec preloading for full INT8 quality and 1080P video.",
+      "recommended_model_ids": ["ref2va-int8", "fl2va-int8", "image-int8", "text-int8", "video-vae", "video-vae-int8", "image-vae", "audio-vae"],
+      "apply_params": {
+        "vram_budget": "auto",
+        "ram_budget": "auto",
+        "preload_codecs": "on",
+        "vae_video_dec": "auto",
+        "resolution": "720p",
+        "duration_seconds": 8,
+        "quality_tier": "balanced",
+        "window_frames": 0
+      },
+      "safe_limits": {
+        "max_res": "1080p",
+        "max_seconds": 15,
+        "min_spill_gb": 15
+      },
+      "mode_defaults": {
+        "ref2va": { "resolution": "720p", "duration_seconds": 8, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "1080p", "max_seconds": 15 },
+        "t2va": { "resolution": "1080p", "duration_seconds": 8, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "generate", "max_res": "1080p", "max_seconds": 15 },
+        "fl2va": { "resolution": "720p", "duration_seconds": 5, "quality_tier": "balanced", "aspect_ratio": "16:9", "audio_mode": "none", "max_res": "1080p", "max_seconds": 12 },
+        "image": { "resolution": "2k", "quality_tier": "balanced", "aspect_ratio": "3:4", "max_res": "2k" },
+        "edit": { "resolution": "match_source", "quality_tier": "balanced", "aspect_ratio": "16:9", "max_edge": 1920, "max_mp": 2.6, "max_res": "2k" }
+      }
+    }
+  ],
+  "quant_options": {
+    "dit": ["auto", "bf16", "int8", "w4a4", "w4a8", "nvfp4", "nvfp4a8"],
+    "text": ["auto", "int8", "int4", "w4a8", "nvfp4", "nvfp4a8"],
+    "vae_video_dec": ["auto", "int8", "int8:bf16", "int4"],
+    "attn": ["auto", "fp4", "fp8", "int8"]
+  },
+  "upscaler_options": [
+    { "id": "off", "label": "关闭", "spec": "" },
+    { "id": "relayvsr:x2", "label": "RelayVSR 2× 超分", "spec": "relayvsr:x2" },
+    { "id": "relayvsr:x4", "label": "RelayVSR 4× 超分", "spec": "relayvsr:x4" }
+  ],
+  "default_prompts": {
+    "ref2va": "<Picture 1> 画面中的主角在霓虹闪烁的雨夜街道上缓缓走过，镜头稳定跟拍，电影级光影质感，人物自然开口说话并伴有环境雨声。",
+    "t2va": "A cinematic tracking shot of a cybernetic fox walking gracefully through a neon-lit rain-slicked alleyway at night, volumetric mist, crisp reflections on wet asphalt, subtle ambient rain sound.",
+    "fl2va": "镜头平稳推进，光影自然流转，人物神态与服装保持高度一致，动作连贯流畅。",
+    "image": "电影感人像特写，柔和侧逆光勾勒发丝轮廓，浅景深背景虚化，胶片颗粒与细腻皮肤质感，8k 高清摄影。",
+    "edit": "保持 <Picture 1> 中的人物特征与构图不变，将背景光线调整为温暖的黄金时刻夕阳逆光，整体色调更具电影感。"
+  },
+  "prompt_templates": [
+    {
+      "id": "cinema_solo",
+      "name": "单人电影跟拍",
+      "mode": "ref2va",
+      "desc": "突出人物面部一致、自然行走与环境音",
+      "prompt": "<Picture 1> 画面中的主角，保留参考图中的面部特征、发型、服装与整体外貌。人物在微风拂过的城市天台缓缓转身看向镜头，电影级柔光与浅景深，镜头平稳推进，人物神态自然并伴有轻微风声与环境音。"
+    },
+    {
+      "id": "drama_dialogue",
+      "name": "双人对话文戏",
+      "mode": "ref2va",
+      "desc": "带 <Subject1>/<Subject2> 固定音色与表情控制",
+      "prompt": "<Subject1>林默是<Picture 1>画面左侧角色，保留参考图中的面部特征与服装细节。\n<Subject1>林默始终使用固定的声音：沉稳男声，中低音，语速平稳，句尾略微下收。\n<Subject2>苏晴是<Picture 2>画面右侧角色，保留参考图中的面部特征与服装细节。\n<Subject2>苏晴始终使用固定的声音：清澈女声，中音，语气带着轻微惊讶与思索。\n两人在室内暖光咖啡厅靠窗位置对坐交流，镜头缓慢推近，表情微变化自然，口型同步清晰。"
+    },
+    {
+      "id": "product_orbit",
+      "name": "商业产品运镜",
+      "mode": "t2va",
+      "desc": "适合文生视频的高级质感产品特写",
+      "prompt": "A sleek minimalist luxury watch resting on dark volcanic stone with fine water droplets, slow cinematic 360-degree orbit shot, dramatic rim lighting, crisp metallic reflections, macro lens shallow depth of field, subtle ambient studio sound."
+    },
+    {
+      "id": "fl2va_transition",
+      "name": "首尾帧平滑转场",
+      "mode": "fl2va",
+      "desc": "适合首尾帧之间的光影与运镜过渡",
+      "prompt": "镜头匀速平滑推进并轻微环绕，画面光线从柔和冷调自然过渡到温暖金光，主体姿态与背景结构连贯衔接，动作顺滑无突变。"
+    },
+    {
+      "id": "portrait_photo",
+      "name": "电影感人像写真",
+      "mode": "image",
+      "desc": "胶片人像、侧逆光发丝与细腻肤质",
+      "prompt": "电影感半身人像写真，黄金时刻侧逆光勾勒发丝金边，柔和面部补光，真实皮肤纹理与自然眼神光，35mm 胶片质感，浅景深虚化背景，构图克制高级。"
+    },
+    {
+      "id": "voice_clone_ref",
+      "name": "参考声音克隆对话",
+      "mode": "ref2va",
+      "desc": "结合 <Picture 1> 形象与 <Audio 1> 参考音色自然说话",
+      "prompt": "<Picture 1> 画面中的主角在温暖柔和的室内灯光下面向镜头自然交流。<Audio 1> 仅提供主角的音色、声线与说话节奏，主角面带微笑清晰说出：“大家好，欢迎来到澄璨的Tela工作台，本地一键就能生成带专属音色的高清视频。” 镜头轻微推进，口型同步自然。"
+    },
+    {
+      "id": "edit_replace_text",
+      "name": "图像局部修改/换字",
+      "mode": "edit",
+      "desc": "基于 <Picture 1> 仅替换图中文字或局部元素，其余主体与环境保持不变",
+      "prompt": "保持 <Picture 1> 中的主体、画风与桌面环境完全不变，只将画面中的局部文字或图案替换为清晰手写体“加油”。"
+    }
+  ]
+}

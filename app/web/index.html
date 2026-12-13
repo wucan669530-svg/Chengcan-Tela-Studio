@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-ui-mode="simple">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title id="docTitle">澄璨的Tela工作台 — 极简本地 AI 视频与图像工作台</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" id="brandLogo"><img src="/favicon.svg" alt="logo" class="brand-logo-img"></div>
+      <div class="brand-text">
+        <span class="brand-name" id="brandName">澄璨的Tela工作台</span>
+        <span class="brand-badge" id="engineVersionBadge">tela 加载中...</span>
+      </div>
+    </div>
+
+    <nav class="mode-tabs" id="modeTabs" aria-label="创作模式"></nav>
+
+    <div class="topbar-actions">
+      <button type="button" class="pill pill-interactive" id="uiModeToggleBtn" title="切换新手极简 / 专业完整视图">✨ 极简模式</button>
+      <button type="button" class="pill pill-interactive daemon-pill" id="daemonPill" title="常驻显存模式（tela serve）：连续生成免重复读盘加载">
+        <span class="dot" id="daemonDot"></span>
+        <span id="daemonPillText">⚡ 常驻: 关</span>
+      </button>
+      <button type="button" class="pill pill-interactive" id="gpuPill" title="点击查看引擎体检与常驻设置">
+        <span class="dot dot-ok" id="gpuDot"></span>
+        <span id="gpuPillText">检测显卡...</span>
+      </button>
+      <button type="button" class="pill pill-interactive" id="modelPill" title="点击管理模型与目录">
+        <span class="dot" id="modelDot"></span>
+        <span id="modelPillText">扫描中...</span>
+      </button>
+      <div class="popover-anchor">
+        <button type="button" class="btn btn-ghost btn-sm" id="toolsMenuBtn" data-i18n="tools_menu">更多 ▾</button>
+        <div class="tools-popover" id="toolsMenuPopover" hidden>
+          <button type="button" class="tools-menu-item" id="openCharsModalBtn" data-i18n="dock_chars">🎭 角色音色库</button>
+          <button type="button" class="tools-menu-item" id="openStoryboardModalBtn" data-i18n="dock_storyboard">🎞️ 视频分镜</button>
+          <button type="button" class="tools-menu-item" id="openHwDockBtn" data-i18n="dock_hw">⚙️ 配置适配</button>
+          <button type="button" class="tools-menu-item" id="openOutputsBtn" data-i18n="open_outputs">📂 输出目录</button>
+          <div class="popover-divider"></div>
+          <button type="button" class="tools-menu-item" id="soundToggleBtn" data-i18n="dock_sound_on">🔔 提示音: 开</button>
+          <button type="button" class="tools-menu-item" id="themeToggleBtn" title="切换浅色/深色主题">☀️ 浅色</button>
+          <button type="button" class="tools-menu-item" id="langToggleBtn" title="Switch Chinese / English">🌐 EN</button>
+          <div class="popover-divider"></div>
+          <button type="button" class="tools-menu-item" id="openSponsorModalBtn" data-i18n="dock_sponsor">☕ 支持作者 / 赞赏</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Unified Minimal Composer + Sticky CTA Footer -->
+    <section class="panel-left composer-shell">
+      <div class="composer-scroll">
+
+      <!-- Step 1: Context-aware Media Inputs -->
+      <div class="card" id="mediaCard">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="step-badge">1</span>
+            <h2 class="card-title" id="mediaCardTitle" data-i18n="media_title">参考素材</h2>
+          </div>
+          <div class="card-actions">
+            <span class="card-hint" id="mediaCardHint">拖入文件或 Ctrl+V 粘贴图片</span>
+            <button type="button" class="btn btn-ghost btn-xs" id="clearRefsBtn" hidden>清空素材</button>
+          </div>
+        </div>
+
+        <!-- Multi-ref dropzone (ref2va / optional image) -->
+        <div id="refZoneWrap">
+          <div class="dropzone" id="refDropzone">
+            <input type="file" id="refFileInput" accept="image/*,video/*,audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac" multiple hidden>
+            <div class="dropzone-inner">
+              <span class="dropzone-icon">+</span>
+              <span>拖入图片 / 视频 / 参考声音 (.wav/.mp3)，或 <strong>点击选择文件</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- First / Last Frame zone (fl2va) -->
+        <div id="fl2vaZoneWrap" class="fl-grid" hidden>
+          <div class="slot-card" id="firstFrameSlot">
+            <input type="file" id="firstFrameInput" accept="image/*" hidden>
+            <div class="slot-label">首帧图 <span class="tag-required">必填</span></div>
+            <div class="slot-body" id="firstFramePreview">
+              <span class="slot-placeholder">+ 点击或拖入首帧图片</span>
+            </div>
+          </div>
+          <div class="slot-card" id="lastFrameSlot">
+            <input type="file" id="lastFrameInput" accept="image/*" hidden>
+            <div class="slot-label">尾帧图 <span class="tag-optional">选填</span></div>
+            <div class="slot-body" id="lastFramePreview">
+              <span class="slot-placeholder">+ 点击或拖入尾帧图片</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Canvas / Mask zone (edit) -->
+        <div id="editZoneWrap" hidden>
+          <div class="edit-mode-hint" id="editSubModeHint">✨ 当前：智能指令修图（已自动绑定原图 &lt;Picture 1&gt;，直接写改哪里即可，无需蒙版）</div>
+          <div class="fl-grid">
+            <div class="slot-card" id="canvasSlot">
+              <input type="file" id="canvasInput" accept="image/*" hidden>
+              <div class="slot-label">原图 <span class="tag-required">必填</span></div>
+              <div class="slot-body" id="canvasPreview">
+                <span class="slot-placeholder">+ 点击或拖入需要编辑的原图</span>
+              </div>
+            </div>
+            <div class="slot-card" id="maskSlot">
+              <input type="file" id="maskInput" accept="image/*" hidden>
+              <div class="slot-label" style="justify-content:space-between">
+                <span>局部蒙版 <span class="tag-optional">选填</span></span>
+                <button type="button" class="btn btn-ghost btn-xs" id="openMaskPainterBtn" data-i18n="open_mask_painter">🖌️ 画笔涂抹</button>
+              </div>
+              <div class="slot-body" id="maskPreview">
+                <span class="slot-placeholder">+ 可选：黑白遮罩图</span>
+              </div>
+            </div>
+          </div>
+          <div class="slider-row" id="editDenoiseRow" hidden>
+            <div class="slider-labels">
+              <span>局部重绘强度</span>
+              <span class="mono" id="denoiseValLabel">1.0</span>
+            </div>
+            <div class="slider-wrap">
+              <span class="slider-end">贴近原像素</span>
+              <input type="range" id="denoiseInput" min="0.2" max="1.0" step="0.05" value="1.0">
+              <span class="slider-end">按提示彻底重绘</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated Reference Voice bar (all video modes: ref2va / t2va / fl2va) -->
+        <div class="voice-ref-bar" id="voiceRefBar" hidden>
+          <input type="file" id="voiceRefInput" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac" multiple hidden>
+          <button type="button" class="btn btn-secondary btn-xs" id="addVoiceRefBtn" data-i18n="add_voice_ref">🎙️ 导入参考声音</button>
+          <button type="button" class="btn btn-secondary btn-xs" id="recordVoiceRefBtn" data-i18n="record_voice">🎙️ 麦克风直录</button>
+          <span class="muted-text" style="font-size:12px" id="voiceRefHint">录 3~10 秒人声自动识别为 &lt;Audio 1&gt;</span>
+          <div class="voice-rec-live" id="voiceRecLiveBar" hidden>
+            <span class="rec-dot"></span>
+            <span class="mono" id="voiceRecTimer">00:00.0</span>
+            <div class="rec-meter-track"><div class="rec-meter-fill" id="voiceRecMeterFill"></div></div>
+            <button type="button" class="btn btn-primary btn-xs" id="voiceRecStopBtn">完成并导入</button>
+          </div>
+        </div>
+
+        <!-- Unified Multi-ref List (images / videos / audio voice refs) -->
+        <div class="ref-list" id="refList"></div>
+
+        <!-- Optional Audio Attachment (forced soundtrack for video modes) -->
+        <div class="audio-attach-row" id="audioAttachRow" hidden>
+          <input type="file" id="audioFileInput" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac" hidden>
+          <button type="button" class="btn btn-ghost btn-xs" id="attachAudioBtn" data-i18n="attach_audio">🎵 上传锁定原声/配乐</button>
+          <span class="audio-chip" id="audioChip" hidden>
+            <span id="audioChipName"></span>
+            <audio id="audioChipPlayer" controls preload="metadata" class="mini-audio-player" hidden></audio>
+            <span class="audio-window-inputs" title="可选：截取配音起止秒数 (如 1.0 到 6.0)">
+              <input type="number" id="audioStartInput" class="audio-win-input" min="0" step="0.5" placeholder="起秒">
+              <span>-</span>
+              <input type="number" id="audioEndInput" class="audio-win-input" min="0" step="0.5" placeholder="止秒">
+            </span>
+            <button type="button" class="chip-close" id="clearAudioBtn" title="移除音频">×</button>
+          </span>
+        </div>
+      </div>
+
+      <!-- Optional Ref Toggle for image mode -->
+      <div class="inline-toggle-bar" id="optionalRefToggleBar" hidden>
+        <button type="button" class="btn btn-ghost btn-xs" id="toggleOptionalRefBtn">+ 添加参考图（可选）</button>
+      </div>
+
+      <!-- Step 2: Prompt -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="step-badge" id="promptStepBadge">2</span>
+            <h2 class="card-title" data-i18n="prompt_title">画面描述（提示词）</h2>
+          </div>
+          <div class="card-actions">
+            <span class="char-count" id="promptCharCount">0 字</span>
+            <div class="popover-anchor">
+              <button type="button" class="btn btn-ghost btn-xs" id="promptTemplatesBtn">模板库 ▾</button>
+              <div class="popover-menu" id="promptTemplatesMenu" hidden></div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" id="fillSampleBtn">填入示例</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="clearPromptBtn">清空</button>
+          </div>
+        </div>
+
+        <textarea id="promptInput" class="prompt-textarea" rows="4"
+          placeholder="描述你想生成的画面内容、人物动作、镜头运动、光影风格或对话声音..."></textarea>
+
+        <div class="neg-wrap pro-only">
+          <button type="button" class="text-link" id="toggleNegBtn">+ 添加负向提示词（不想出现的内容）</button>
+          <textarea id="promptNegInput" class="prompt-textarea prompt-neg" rows="2" hidden
+            placeholder="例如：模糊、畸变、多余手指、水印、文字、低画质..."></textarea>
+        </div>
+      </div>
+
+      <!-- Step 3: Clean Preset Settings -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="step-badge" id="settingsStepBadge">3</span>
+            <h2 class="card-title" id="settingsCardTitle" data-i18n="settings_title">生成设置</h2>
+          </div>
+          <span class="spec-readout mono" id="specReadout">1280×704 · 121帧</span>
+        </div>
+
+        <!-- Hardware Auto-Adaptation Bar (Pro View) -->
+        <div class="hw-adapt-bar pro-only" id="hwAdaptBar">
+          <div class="hw-adapt-left">
+            <span class="hw-pill-tag" data-i18n="hw_tag">本机适配</span>
+            <span class="hw-detected-text" id="hwDetectedText">检测显卡与内存中...</span>
+          </div>
+          <div class="hw-adapt-right">
+            <select id="hwQuickSelect" class="ref-mode-select" title="选择或切换硬件配置适配档位"></select>
+            <button type="button" class="btn btn-ghost btn-xs" id="openHwModalBtn" data-i18n="hw_details_btn">配置详情</button>
+          </div>
+        </div>
+        <div class="hw-warn-bar" id="hwSpecWarning" hidden>
+          <span id="hwSpecWarningText"></span>
+          <button type="button" class="btn btn-secondary btn-xs" id="hwApplySafeBtn" data-i18n="hw_apply_safe">一键恢复安全参数</button>
+        </div>
+        <div class="mode-settings-banner" id="modeSettingsBanner">
+          <span id="modeSettingsBannerText">正在匹配当前模式推荐配置...</span>
+          <button type="button" class="btn btn-ghost btn-xs" id="applyModeHwDefaultBtn">按本机推荐</button>
+        </div>
+
+        <!-- Quality Tier Cards (Pro View) -->
+        <div class="field-block tier-block pro-only">
+          <label class="field-label" id="tierFieldLabel">画质与速度</label>
+          <div class="tier-grid" id="tierGrid"></div>
+        </div>
+
+        <!-- Aspect Ratio & Resolution -->
+        <div class="two-col-compact">
+          <div class="field-block" id="ratioFieldBlock">
+            <label class="field-label" id="ratioFieldLabel">画面比例</label>
+            <div class="seg-group" id="ratioGroup"></div>
+          </div>
+          <div class="field-block">
+            <label class="field-label" id="resFieldLabel">清晰度</label>
+            <div class="seg-group" id="resGroup"></div>
+            <div class="custom-res-row" id="customResRow" hidden>
+              <input type="number" id="customWidthInput" class="duration-num-input" min="256" max="2560" step="32" value="1280" title="宽度（自动对齐32的倍数）">
+              <span class="muted-text">×</span>
+              <input type="number" id="customHeightInput" class="duration-num-input" min="256" max="2560" step="32" value="704" title="高度（自动对齐32的倍数）">
+              <span class="muted-text">px</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Duration & Audio (Video only) -->
+        <div class="two-col-compact" id="videoOptionsRow">
+          <div class="field-block">
+            <label class="field-label">视频时长</label>
+            <div class="seg-group" id="durationGroup"></div>
+            <div class="custom-duration-row">
+              <input type="range" id="durationSlider" min="1" max="30" step="0.5" value="5" title="拖动调节视频时长">
+              <input type="number" id="durationInput" class="duration-num-input" min="0.5" max="60" step="0.5" value="5" title="自定义秒数">
+              <span class="muted-text">秒</span>
+            </div>
+          </div>
+          <div class="field-block">
+            <label class="field-label">音频模式</label>
+            <div class="seg-group" id="audioModeGroup">
+              <button type="button" class="seg-btn active" data-audio="generate">自动配音</button>
+              <button type="button" class="seg-btn" data-audio="none">无声</button>
+              <button type="button" class="seg-btn" data-audio="custom">锁定原声</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Style LoRA (Quick Selector with H3 Compatibility Guard - Pro View) -->
+        <div class="field-block style-lora-block pro-only" id="styleLoraBlock">
+          <div class="style-lora-head">
+            <label class="field-label" style="margin:0" data-i18n="style_lora_label">风格 LoRA（可选）</label>
+            <button type="button" class="btn btn-ghost btn-xs" id="openLorasFolderBtn" data-i18n="open_loras_dir">放入 LoRA</button>
+          </div>
+          <div class="style-lora-row">
+            <select id="styleLoraSelect" class="style-lora-select">
+              <option value="">不使用风格 LoRA（默认）</option>
+            </select>
+          </div>
+          <div class="style-lora-controls" id="styleLoraControls" hidden>
+            <span class="muted-text">强度</span>
+            <input type="range" id="styleLoraStrengthSlider" min="0.1" max="1.5" step="0.05" value="0.75" style="flex:1">
+            <span class="mono" id="styleLoraStrengthVal">0.75</span>
+            <select id="styleLoraModeSelect" class="ref-mode-select">
+              <option value="branch">branch (推荐)</option>
+              <option value="fold">fold (极速)</option>
+              <option value="">自动</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsible Advanced Settings (Pro View) -->
+      <details class="card advanced-card pro-only" id="advancedDetails">
+        <summary class="advanced-summary">
+          <span>高级设置（模型、采样参数、超分、ControlNet 与命令行扩展）</span>
+          <span class="summary-hint">默认已自动优化，无需手动调整</span>
+        </summary>
+
+        <div class="advanced-body">
+          <!-- Custom Presets Bar -->
+          <div class="adv-section">
+            <div class="adv-section-title">
+              <span>自定义预设</span>
+              <button type="button" class="btn btn-ghost btn-xs" id="saveCustomPresetBtn">保存当前参数为预设</button>
+            </div>
+            <div class="custom-preset-list" id="customPresetList">
+              <span class="muted-text">暂无自定义预设</span>
+            </div>
+          </div>
+
+          <!-- Model & VRAM -->
+          <div class="adv-section">
+            <div class="adv-section-title">模型与显存控制</div>
+            <div class="adv-grid">
+              <label class="adv-field">
+                <span>引擎内置预设</span>
+                <select id="advPreset">
+                  <option value="">自动（按当前画质档位）</option>
+                </select>
+              </label>
+              <label class="adv-field">
+                <span>主模型 (Checkpoint)</span>
+                <select id="advCheckpoint">
+                  <option value="">默认自动解析</option>
+                </select>
+              </label>
+              <label class="adv-field">
+                <span>文本编码器 (Text Encoder)</span>
+                <select id="advTextEncoder">
+                  <option value="">自动匹配</option>
+                </select>
+              </label>
+              <label class="adv-field">
+                <span>显存预算 (--vram-budget)</span>
+                <select id="advVramBudget"></select>
+              </label>
+              <label class="adv-field">
+                <span data-i18n="adv_ram_budget">内存预算 (--ram-budget)</span>
+                <select id="advRamBudget"></select>
+              </label>
+              <label class="adv-field">
+                <span data-i18n="adv_preload_codecs">编解码预加载 (--preload-codecs)</span>
+                <select id="advPreloadCodecs">
+                  <option value="auto">auto（自动）</option>
+                  <option value="off">off（省内存）</option>
+                  <option value="on">on（大内存常驻加速）</option>
+                </select>
+              </label>
+              <label class="adv-field video-only-field">
+                <span data-i18n="adv_window_frames">长视频分段帧数 (--window-frames)</span>
+                <input type="number" id="advWindowFrames" placeholder="0=自动不切分，低显存可填 73" min="0" max="481">
+              </label>
+              <label class="adv-field">
+                <span>LoRA 权重</span>
+                <select id="advLora">
+                  <option value="">默认 / 不指定</option>
+                  <option value="none">强制禁用 (none)</option>
+                </select>
+              </label>
+              <label class="adv-field">
+                <span>LoRA 强度 &amp; 模式</span>
+                <div class="inline-pair">
+                  <input type="number" id="advLoraStrength" value="1.0" step="0.05" min="0" max="2">
+                  <select id="advLoraMode">
+                    <option value="">默认</option>
+                    <option value="fold">fold</option>
+                    <option value="branch">branch</option>
+                    <option value="ref">ref</option>
+                  </select>
+                </div>
+              </label>
+            </div>
+
+            <div class="adv-grid adv-grid-4">
+              <label class="adv-field">
+                <span>DiT 量化</span>
+                <select id="advQuantDit"></select>
+              </label>
+              <label class="adv-field">
+                <span>Text 量化</span>
+                <select id="advQuantText"></select>
+              </label>
+              <label class="adv-field video-only-field">
+                <span>VAE 解码量化</span>
+                <select id="advQuantVae"></select>
+              </label>
+              <label class="adv-field">
+                <span>Attention 量化</span>
+                <select id="advQuantAttn"></select>
+              </label>
+            </div>
+          </div>
+
+          <!-- Sampling -->
+          <div class="adv-section">
+            <div class="adv-section-title">采样参数</div>
+            <div class="adv-grid">
+              <label class="adv-field">
+                <span>采样器 (--sampler)</span>
+                <select id="advSampler">
+                  <option value="">跟随档位</option>
+                </select>
+              </label>
+              <label class="adv-field">
+                <span>步数 (--steps)</span>
+                <input type="number" id="advSteps" placeholder="跟随档位" min="1" max="100">
+              </label>
+              <label class="adv-field video-only-field">
+                <span>精确帧数 (--frames，留空按时长换算)</span>
+                <input type="number" id="advFrames" placeholder="自动（如 121 / 241）" min="1" max="1441">
+              </label>
+              <label class="adv-field">
+                <span>CFG / Shift</span>
+                <div class="inline-pair">
+                  <input type="number" id="advCfg" placeholder="1.0" step="0.1" min="0" max="20">
+                  <input type="text" id="advShift" placeholder="12/3">
+                </div>
+              </label>
+              <label class="adv-field">
+                <span>随机种子 (--seed, -1为随机)</span>
+                <div class="inline-pair">
+                  <input type="number" id="advSeed" value="-1">
+                  <button type="button" class="btn btn-ghost btn-xs" id="randomSeedBtn">随机</button>
+                </div>
+              </label>
+              <label class="adv-field adv-span-2">
+                <span>自定义时间步 knots（填写后覆盖步数）</span>
+                <input type="text" id="advKnots" placeholder="例如：1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0">
+              </label>
+              <label class="adv-field">
+                <span>Spark Attention</span>
+                <select id="advSpark">
+                  <option value="on">开启 (on)</option>
+                  <option value="off">关闭 (off)</option>
+                </select>
+              </label>
+              <label class="adv-field">
+                <span>Spark Reblock Reuse</span>
+                <select id="advSparkReblock">
+                  <option value="">默认</option>
+                  <option value="on">开启 (on)</option>
+                  <option value="off">关闭 (off)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <!-- Pro v0.5.20 Features -->
+          <div class="adv-section">
+            <div class="adv-section-title">v0.5.20 增强控制与超分</div>
+            <div class="adv-grid">
+              <label class="adv-field">
+                <span>画质超分 (--upscaler)</span>
+                <select id="advUpscaler"></select>
+              </label>
+              <label class="adv-field video-only-field">
+                <span>视频压缩 CRF (0-51, 越小越清晰)</span>
+                <input type="number" id="advCrf" value="16" min="0" max="51">
+              </label>
+              <label class="adv-field">
+                <span>导向向量 (--dial)</span>
+                <div class="inline-pair">
+                  <select id="advDial">
+                    <option value="">不使用</option>
+                  </select>
+                  <input type="number" id="advDialStrength" value="1.0" step="0.1" min="-5" max="5" title="强度">
+                </div>
+              </label>
+              <label class="adv-field">
+                <span data-i18n="adv_refmod">角色锁定模块 (--refmod)</span>
+                <select id="advRefmod">
+                  <option value="">不使用</option>
+                </select>
+              </label>
+              <label class="adv-field">
+                <span>ControlNet 模型与引导图</span>
+                <div class="inline-pair">
+                  <select id="advControlnet">
+                    <option value="">不使用</option>
+                  </select>
+                  <button type="button" class="btn btn-ghost btn-xs" id="uploadCtrlBtn">传引导图</button>
+                  <input type="file" id="ctrlMediaInput" accept="image/*,video/*" hidden>
+                </div>
+                <span class="muted-text" id="ctrlMediaLabel"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Upgrade-Proof CLI Pass-through -->
+          <div class="adv-section">
+            <div class="adv-section-title">
+              <span>未来新参数直通与命令预览</span>
+              <div class="inline-pair">
+                <button type="button" class="btn btn-ghost btn-xs" id="refreshCmdPreviewBtn">刷新命令预览</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="copyCmdBtn">复制完整 CLI 命令</button>
+              </div>
+            </div>
+            <label class="adv-field">
+              <span>附加命令行参数（升级新版 tela 后可直接在此使用新参数）</span>
+              <input type="text" id="advExtraArgs" placeholder="例如：--facefix --window-frames 73 --ref-cache auto">
+            </label>
+            <pre class="cli-preview-box mono" id="cliPreviewBox">展开高级设置或点击「刷新命令预览」查看当前实际执行命令...</pre>
+          </div>
+        </div>
+      </details>
+      </div>
+
+      <!-- Sticky Bottom Generate Footer -->
+      <div class="composer-footer">
+        <div class="cta-meta-bar pro-only">
+          <div class="inline-pair">
+            <span class="muted-text">生成数量</span>
+            <div class="seg-group" id="batchCountGroup">
+              <button type="button" class="seg-btn active" data-batch="1">×1</button>
+              <button type="button" class="seg-btn" data-batch="2">×2</button>
+              <button type="button" class="seg-btn" data-batch="4">×4</button>
+            </div>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="reuseLastSeedCheck">
+            <span>沿用上次种子</span>
+            <span class="mono muted-text" id="lastSeedBadge" hidden></span>
+          </label>
+        </div>
+        <div class="cta-row">
+          <button type="button" class="btn btn-primary btn-lg" id="generateBtn">
+            开始生成 <span class="kbd-hint">Ctrl+Enter</span>
+          </button>
+          <button type="button" class="btn btn-secondary pro-only" id="enqueueBtn">+ 加入队列</button>
+          <button type="button" class="btn btn-danger" id="stopBtn" hidden>停止生成</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Preview Stage, Progress & History -->
+    <section class="panel-right">
+      <div class="card stage-card">
+        <div class="card-header">
+          <h2 class="card-title" data-i18n="preview_title">生成预览</h2>
+          <div class="stage-meta mono" id="stageMeta">等待开始</div>
+        </div>
+
+        <!-- Readiness Onboarding Banner (shown when engine, models or ffmpeg missing) -->
+        <div class="readiness-banner" id="readinessBanner" hidden>
+          <div class="readiness-title" data-i18n="banner_title">准备开始前还差以下项</div>
+          <ul class="readiness-list" id="readinessList"></ul>
+          <div class="readiness-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="bannerInitEngineBtn" hidden data-i18n="banner_init_engine">一键初始化引擎</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="bannerTryImageBtn" hidden data-i18n="try_image_btn">先去体验文生图</button>
+            <button type="button" class="btn btn-primary btn-sm" id="bannerRescanBtn" data-i18n="banner_rescan">重新扫描模型</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="bannerOpenModelsBtn" data-i18n="banner_open_models">打开模型目录</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="bannerConfigBtn" data-i18n="banner_mount_comfy">挂载已有 ComfyUI 模型</button>
+          </div>
+        </div>
+
+        <!-- Progress Panel -->
+        <div class="progress-panel" id="progressPanel" hidden>
+          <div class="progress-stages" id="progressStages">
+            <span class="stage-step" data-stage="loading">加载权重</span>
+            <span class="stage-step" data-stage="encoding">编码提示词</span>
+            <span class="stage-step" data-stage="sampling">采样生成</span>
+            <span class="stage-step" data-stage="decoding">画面解码</span>
+            <span class="stage-step" data-stage="muxing">封装输出</span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" id="progressBarFill" style="width: 0%"></div>
+          </div>
+          <div class="progress-stats">
+            <span id="progressStatusText">准备中...</span>
+            <span class="mono" id="progressNumbers">0% · 0.0s</span>
+          </div>
+          <div class="telemetry-chips" id="progressTelemetry" hidden></div>
+          <details class="log-details">
+            <summary>查看实时引擎日志</summary>
+            <pre class="engine-log" id="engineLog"></pre>
+          </details>
+        </div>
+
+        <!-- Media Preview Viewport -->
+        <div class="preview-viewport" id="previewViewport">
+          <div class="preview-empty" id="previewEmpty">
+            <div class="empty-icon">🎬</div>
+            <div class="empty-title">准备就绪，等待你的第一个作品</div>
+            <div class="empty-sub">在左侧完成「选素材 → 写描述 → 点开始生成」，成品会在这里直接播放</div>
+          </div>
+          <video id="previewVideo" controls playsinline loop hidden></video>
+          <img id="previewImage" alt="生成预览图" hidden>
+        </div>
+
+        <!-- Action Bar for active output -->
+        <div class="preview-actions" id="previewActions" hidden>
+          <button type="button" class="btn btn-secondary btn-sm" id="actOpenLocation">打开文件位置</button>
+          <button type="button" class="btn btn-primary btn-sm" id="actContinueLastFrame" hidden>提取尾帧续拍</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="actReuseParams">复用参数</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="actUseAsRef">设为参考图</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="actCopyPrompt">复制提示词</button>
+          <a class="btn btn-ghost btn-sm" id="actDownload" download>下载保存</a>
+        </div>
+
+        <details class="preview-meta-details" id="previewMetaDetails" hidden>
+          <summary>查看作品生成参数与详情</summary>
+          <div class="preview-meta-bar" id="previewMetaBar"></div>
+        </details>
+      </div>
+
+      <!-- Task Queue Card (shown when queue > 0 or recent failure) -->
+      <div class="card" id="queueCard" hidden>
+        <div class="card-header">
+          <h2 class="card-title" data-i18n="queue_title">任务队列</h2>
+          <div class="card-actions">
+            <span class="card-hint" id="queueSummary"></span>
+            <button type="button" class="btn btn-ghost btn-xs" id="clearQueueBtn" hidden>清空排队</button>
+          </div>
+        </div>
+        <div class="queue-list" id="queueList"></div>
+      </div>
+
+      <!-- Recent Outputs History -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" data-i18n="history_title">最近作品</h2>
+          <div class="card-actions" style="flex-wrap:wrap">
+            <div class="seg-group" id="historyFilterGroup">
+              <button type="button" class="seg-btn active" data-filter="all">全部</button>
+              <button type="button" class="seg-btn" data-filter="video">视频</button>
+              <button type="button" class="seg-btn" data-filter="image">图像</button>
+              <button type="button" class="seg-btn" data-filter="favorites">★ 收藏</button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" id="openCompareBtn" data-i18n="compare_btn">双片对比</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="toggleBatchSelectBtn" data-i18n="batch_select_btn">多选</button>
+            <button type="button" class="btn btn-danger btn-xs" id="batchDeleteBtn" hidden>删除所选</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="refreshOutputsBtn">刷新</button>
+          </div>
+        </div>
+        <div class="history-toolbar">
+          <input type="search" id="historySearchInput" class="history-search" placeholder="搜索提示词或文件名...">
+        </div>
+        <div class="history-grid" id="historyGrid">
+          <div class="muted-text">暂无历史生成记录</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal 1: Model & Directory Settings -->
+  <div class="modal-backdrop" id="modelsModal" hidden>
+    <div class="modal" role="dialog" aria-labelledby="modelsModalTitle">
+      <div class="modal-header">
+        <h3 id="modelsModalTitle">模型文件与目录配置</h3>
+        <button type="button" class="btn btn-ghost btn-xs modal-close" data-close="modelsModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="checklist-grid" id="modelChecklist"></div>
+
+        <div class="form-stack">
+          <label class="adv-field">
+            <span>本地模型根目录 (TELA_MODELS，支持相对路径)</span>
+            <div class="inline-pair">
+              <input type="text" id="cfgModelsDir">
+              <button type="button" class="btn btn-ghost btn-xs" data-browse="cfgModelsDir" data-i18n="browse_btn">浏览</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="modalOpenModelsBtn">打开目录</button>
+            </div>
+          </label>
+          <label class="adv-field">
+            <span>复用已有 ComfyUI 模型目录（可选，填路径后免重复下载；填 off 禁用）</span>
+            <div class="inline-pair">
+              <input type="text" id="cfgComfyDir" placeholder="例如：D:\ComfyUI\models">
+              <button type="button" class="btn btn-ghost btn-xs" data-browse="cfgComfyDir" data-i18n="browse_btn">浏览</button>
+            </div>
+          </label>
+          <label class="adv-field">
+            <span>作品输出目录 (TELA_OUTPUT_DIR)</span>
+            <div class="inline-pair">
+              <input type="text" id="cfgOutputsDir">
+              <button type="button" class="btn btn-ghost btn-xs" data-browse="cfgOutputsDir" data-i18n="browse_btn">浏览</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="modalOpenOutputsBtn">打开目录</button>
+            </div>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cfgPortableCache" checked>
+            <span>将算子校准缓存写入整合包内 (user_data\cache)，方便整包复制迁移</span>
+          </label>
+        </div>
+
+        <div class="upgrade-box">
+          <div class="card-header" style="margin-bottom:4px">
+            <span class="upgrade-title" data-i18n="dl_models_title">内置模型下载器（支持断点续传）</span>
+            <label class="inline-pair" style="font-size:12px">
+              <span class="muted-text" data-i18n="dl_mirror_label">下载源</span>
+              <select id="cfgHfMirror" class="ref-mode-select">
+                <option value="hf-mirror">国内镜像 (hf-mirror.com)</option>
+                <option value="huggingface">官方 (huggingface.co)</option>
+              </select>
+            </label>
+          </div>
+          <div class="bundle-bar" id="bundleBar">
+            <span id="bundleInfoText">正在计算本机推荐模型缺口...</span>
+            <div class="inline-pair">
+              <button type="button" class="btn btn-primary btn-xs" id="downloadBundleBtn" data-i18n="dl_bundle_btn">按本机配置一键配齐必备模型</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="cancelBundleBtn" hidden>停止队列</button>
+            </div>
+          </div>
+          <div id="modelCatalogBox" class="catalog-list"></div>
+        </div>
+
+        <div class="scanned-models-box" id="scannedModelsBox"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="rescanModelsBtn" data-i18n="rescan_btn">重新扫描</button>
+        <button type="button" class="btn btn-primary" id="saveConfigBtn" data-i18n="save_config_btn">保存配置并生效</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Engine Doctor & One-Click Upgrade -->
+  <div class="modal-backdrop" id="engineModal" hidden>
+    <div class="modal" role="dialog" aria-labelledby="engineModalTitle">
+      <div class="modal-header">
+        <h3 id="engineModalTitle" data-i18n="engine_modal_title">引擎体检与一键升级</h3>
+        <button type="button" class="btn btn-ghost btn-xs modal-close" data-close="engineModal" data-i18n="close_btn">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="doctor-summary-grid" id="doctorSummaryGrid"></div>
+
+        <div class="upgrade-box">
+          <div class="card-header" style="margin-bottom:4px">
+            <span class="upgrade-title">⚡ 常驻引擎加速 (tela serve)</span>
+            <div class="inline-pair">
+              <button type="button" class="btn btn-primary btn-xs" id="daemonToggleBtn">启用常驻模式</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="daemonReleaseBtn">释放显存</button>
+            </div>
+          </div>
+          <p class="muted-text" id="daemonStatusText">当前未常驻，每次生成结束后立即释放全部显存；启用后模型留在显存中，连续生图/生视频省去重复读盘时间。</p>
+        </div>
+
+        <div class="upgrade-box">
+          <div class="upgrade-title" data-i18n="dl_engine_btn">在线下载 / 更新官方 tela 引擎</div>
+          <p class="muted-text">从官方 <code>sfumato-ai/tela</code> GitHub Releases 自动拉取并安装（首次安装或更新均不覆盖模型与作品）。</p>
+          <div class="inline-pair" style="flex-wrap:wrap">
+            <select id="dlCudaTag" class="ref-mode-select" style="padding:7px 9px">
+              <option value="cu134">CUDA 13.4 (cu134 · R580+ 推荐)</option>
+              <option value="cu128">CUDA 12.8 (cu128 · 兼容旧驱动)</option>
+            </select>
+            <input type="text" id="cfgGithubProxy" placeholder="可选 GitHub 加速前缀（如 https://ghfast.top/）" style="flex:1;min-width:180px">
+            <button type="button" class="btn btn-primary btn-sm" id="downloadEngineBtn" data-i18n="dl_engine_btn">在线下载 / 更新官方 tela 引擎</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="downloadFfmpegBtn" data-i18n="dl_ffmpeg_btn">一键安装便携 FFmpeg</button>
+          </div>
+          <div id="engineDlTasks" class="catalog-list"></div>
+        </div>
+
+        <div class="upgrade-box">
+          <div class="upgrade-title">本地升级包手动升级 / 替换</div>
+          <p class="muted-text">支持直接选择本地 <code>tela-windows-x86_64-*.zip</code> 自动备份旧版并平滑替换。</p>
+          <div class="inline-pair">
+            <input type="file" id="upgradeZipInput" accept=".zip" hidden>
+            <button type="button" class="btn btn-primary btn-sm" id="uploadUpgradeZipBtn">选择新版 .zip 升级</button>
+            <input type="text" id="upgradePathInput" placeholder="或粘贴本地新版压缩包 / 解压文件夹路径">
+            <button type="button" class="btn btn-secondary btn-sm" id="pathUpgradeBtn">从路径升级</button>
+          </div>
+          <div class="upgrade-status" id="upgradeStatus"></div>
+        </div>
+
+        <div class="upgrade-box">
+          <div class="upgrade-title">历史引擎备份（支持一键回滚）</div>
+          <div id="backupList" class="backup-list">暂无历史备份</div>
+        </div>
+
+        <div class="upgrade-box">
+          <div class="upgrade-title" data-i18n="maint_title">系统维护、桌面快捷方式与版本检查</div>
+          <div class="inline-pair" style="flex-wrap:wrap;justify-content:space-between">
+            <span class="muted-text" id="cacheStatsText">临时缓存：统计中...</span>
+            <div class="inline-pair">
+              <button type="button" class="btn btn-secondary btn-xs" id="cleanCacheBtn" data-i18n="clean_cache_btn">清理临时上传缓存</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="createShortcutBtn" data-i18n="shortcut_btn">创建桌面快捷方式</button>
+            </div>
+          </div>
+          <div class="inline-pair" style="flex-wrap:wrap">
+            <input type="text" id="cfgGithubRepo" placeholder="开源 GitHub 仓库（默认 wucan669530-svg/Chengcan-Tela-Studio）" style="flex:1;min-width:210px">
+            <button type="button" class="btn btn-ghost btn-xs" id="checkUpdateBtn" data-i18n="check_update_btn">检查新版工作台</button>
+          </div>
+          <div class="muted-text" id="updateStatusText"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="runDoctorBtn" data-i18n="run_doctor_btn">重新运行 tela doctor</button>
+        <button type="button" class="btn btn-secondary modal-close" data-close="engineModal" data-i18n="done_btn">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Hardware Profile & Compatibility Matrix -->
+  <div class="modal-backdrop" id="hardwareModal" hidden>
+    <div class="modal modal-wide" role="dialog" aria-labelledby="hardwareModalTitle">
+      <div class="modal-header">
+        <h3 id="hardwareModalTitle" data-i18n="hw_modal_title">电脑配置智能适配（显存 × 内存方案）</h3>
+        <button type="button" class="btn btn-ghost btn-xs modal-close" data-close="hardwareModal" data-i18n="close_btn">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="doctor-summary-grid" id="hwSummaryGrid"></div>
+        <div class="hw-warn-box" id="hwWarningsBox" hidden></div>
+        <div class="upgrade-box">
+          <div class="card-header" style="margin-bottom:6px">
+            <span class="upgrade-title" data-i18n="hw_matrix_title">全部显存 × 内存适配方案（点击卡片立即应用）</span>
+          </div>
+          <div class="hw-profile-grid" id="hwProfilesGrid"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="hwResetAutoBtn" data-i18n="hw_reset_auto">恢复自动识别本机</button>
+        <button type="button" class="btn btn-primary" id="hwGoModelsBtn" data-i18n="hw_go_models">去下载本机推荐模型</button>
+        <button type="button" class="btn btn-secondary modal-close" data-close="hardwareModal" data-i18n="done_btn">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Brush Mask Painter -->
+  <div class="modal-backdrop" id="maskEditorModal" hidden>
+    <div class="modal modal-wide" role="dialog" aria-labelledby="maskModalTitle">
+      <div class="modal-header">
+        <h3 id="maskModalTitle" data-i18n="mask_modal_title">局部重绘涂抹蒙版（高亮涂抹区域 = AI 重绘，未涂抹区域 = 原样保留）</h3>
+        <button type="button" class="btn btn-ghost btn-xs modal-close" data-close="maskEditorModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="mask-toolbar">
+          <div class="inline-pair">
+            <button type="button" class="btn btn-secondary btn-xs" id="maskModePaintBtn">🖌️ 画笔 (重绘)</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="maskModeEraseBtn">🧽 橡皮擦</button>
+            <label class="inline-pair" style="font-size:12px">
+              <span>笔刷大小</span>
+              <input type="range" id="maskBrushSize" min="6" max="120" value="36" style="width:110px">
+            </label>
+          </div>
+          <div class="inline-pair">
+            <button type="button" class="btn btn-ghost btn-xs" id="maskUndoBtn">撤销一笔</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="maskInvertBtn">反选区域</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="maskClearBtn">清空</button>
+          </div>
+        </div>
+        <div class="mask-canvas-wrap">
+          <div class="mask-stage">
+            <canvas id="maskBgCanvas"></canvas>
+            <canvas id="maskDrawCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost modal-close" data-close="maskEditorModal">取消</button>
+        <button type="button" class="btn btn-primary" id="maskApplyBtn">保存并应用到局部蒙版</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Character & Voice Library -->
+  <div class="modal-backdrop" id="charactersModal" hidden>
+    <div class="modal modal-wide" role="dialog" aria-labelledby="charsModalTitle">
+      <div class="modal-header">
+        <h3 id="charsModalTitle" data-i18n="chars_modal_title">角色形象与固定音色库（短剧一致性必备）</h3>
+        <button type="button" class="btn btn-ghost btn-xs modal-close" data-close="charactersModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="upgrade-box">
+          <div class="upgrade-title">新建 / 编辑角色卡片</div>
+          <div class="adv-grid">
+            <label class="adv-field">
+              <span>角色名字</span>
+              <input type="text" id="charNameInput" placeholder="例如：林默">
+            </label>
+            <label class="adv-field">
+              <span>参考人像图</span>
+              <div class="inline-pair">
+                <input type="file" id="charImgInput" accept="image/*" hidden>
+                <button type="button" class="btn btn-secondary btn-xs" id="charPickImgBtn">上传人物照片</button>
+                <span class="muted-text" id="charImgLabel">未选择图片</span>
+              </div>
+            </label>
+            <label class="adv-field adv-span-2">
+              <span>参考声音样本（可选 .wav/.mp3，用于真声克隆 &lt;Audio&gt;）</span>
+              <div class="inline-pair" style="flex-wrap:wrap">
+                <input type="file" id="charVoiceFileInput" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac" hidden>
+                <button type="button" class="btn btn-secondary btn-xs" id="charPickVoiceBtn">📁 上传样本</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="charRecordVoiceBtn">🎙️ 现场录制</button>
+                <span class="muted-text" id="charVoiceFileLabel">未选择音频</span>
+              </div>
+            </label>
+            <label class="adv-field adv-span-2">
+              <span>外貌与服装描述（自动带入提示词）</span>
+              <input type="text" id="charAppearanceInput" placeholder="例如：25岁男性，黑色短发，修身黑西装，干练气质">
+            </label>
+            <label class="adv-field adv-span-2">
+              <span>固定音色与说话风格（自动生成 &lt;SubjectN&gt; 绑定）</span>
+              <input type="text" id="charVoiceInput" placeholder="例如：中低沉稳男声，音色干净，正常语速，句尾略下收">
+            </label>
+          </div>
+          <div class="inline-pair" style="justify-content:flex-end">
+            <button type="button" class="btn btn-primary btn-sm" id="charSaveBtn">保存角色卡片</button>
+          </div>
+        </div>
+        <div id="charsGrid" class="char-grid"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close" data-close="charactersModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 6: Storyboard & FFmpeg Merger -->
+  <div class="modal-backdrop" id="storyboardModal" hidden>
+    <div class="modal modal-wide" role="dialog" aria-labelledby="sbModalTitle">
+      <div class="modal-header">
+        <h3 id="sbModalTitle" data-i18n="sb_modal_title">视频分镜连拍队列 &amp; 成片一键拼接</h3>
+        <button type="button" class="btn btn-ghost btn-xs modal-close" data-close="storyboardModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="upgrade-box">
+          <div class="card-header" style="margin-bottom:4px">
+            <span class="upgrade-title">多镜头批量排队生成（复用当前画面参考图与硬件配置）</span>
+            <button type="button" class="btn btn-secondary btn-xs" id="sbAddShotBtn">+ 新增一镜</button>
+          </div>
+          <div id="storyboardShotsList" class="storyboard-list"></div>
+          <div class="inline-pair" style="justify-content:flex-end">
+            <button type="button" class="btn btn-primary btn-sm" id="sbRunAllBtn">一键全部加入渲染队列</button>
+          </div>
+        </div>
+        <div class="upgrade-box">
+          <div class="card-header" style="margin-bottom:4px">
+            <span class="upgrade-title">FFmpeg 现有视频片段一键拼接合并</span>
+            <button type="button" class="btn btn-primary btn-xs" id="sbConcatBtn">合并勾选片段为完整 MP4</button>
+          </div>
+          <div id="sbConcatClipsList" class="catalog-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close" data-close="storyboardModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 7: Side-by-Side Comparison -->
+  <div class="modal-backdrop" id="compareModal" hidden>
+    <div class="modal modal-wide" role="dialog" aria-labelledby="compareModalTitle">
+      <div class="modal-header">
+        <h3 id="compareModalTitle" data-i18n="compare_modal_title">抽卡结果并排对比（画质 / 种子 / 参数）</h3>
+        <button type="button" class="btn btn-ghost btn-xs modal-close" data-close="compareModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="compare-grid" id="compareGrid"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close" data-close="compareModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 8: About & Support Author -->
+  <div class="modal-backdrop" id="sponsorModal" hidden>
+    <div class="modal" role="dialog" aria-labelledby="sponsorModalTitle">
+      <div class="modal-header">
+        <h3 id="sponsorModalTitle" data-i18n="sponsor_modal_title">关于工作台与支持作者</h3>
+        <button type="button" class="btn btn-ghost btn-xs modal-close" data-close="sponsorModal">关闭</button>
+      </div>
+      <div class="modal-body" id="sponsorModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close" data-close="sponsorModal" data-i18n="done_btn">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div class="modal-backdrop" id="lightboxModal" hidden>
+    <div class="lightbox-wrap">
+      <button type="button" class="btn btn-secondary btn-xs lightbox-close modal-close" data-close="lightboxModal">关闭 (Esc)</button>
+      <img id="lightboxImg" class="lightbox-img" alt="高清大图预览">
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/i18n.js"></script>
+  <script src="/app.js"></script>
+  <script src="/studio_tools.js"></script>
+</body>
+</html>
