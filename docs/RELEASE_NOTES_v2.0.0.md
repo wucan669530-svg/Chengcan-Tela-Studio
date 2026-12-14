@@ -18,8 +18,8 @@
 
 | File | SHA256 |
 | :--- | :--- |
-| `ChengcanTelaStudio-Setup-v2.0.0.exe` | `67f446794901be3f1c01260aff04a6024f41603d538cd75fb4aa840612202fdf` |
-| `ChengcanTelaStudio-v2.0.0-Portable-Win64.zip` | `2cc372883c1eadc01701afe32f9553923f45391102182da2522fd558d51111f3` |
+| `ChengcanTelaStudio-Setup-v2.0.0.exe` | `dae76f5db336938e271a8b91d2e9e7f9856496241a3ae8bf4d46dda94a25f3ee` |
+| `ChengcanTelaStudio-v2.0.0-Portable-Win64.zip` | `d5cbd6652c2b77403fbcb47093112cdb024aba468d66b46ad9d08857144aaf45` |
 
 ---
 
