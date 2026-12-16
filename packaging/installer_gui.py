@@ -18,7 +18,7 @@ if os.name == "nt":
     import winreg
 
 APP_DISPLAY_NAME = "澄璨的Tela工作台 (Chengcan's Tela Studio)"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 PUBLISHER = "Chengcan"
 MUTEX_NAME = "ChengcanTelaStudio_SingleInstance_Mutex"
 UNINSTALL_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ChengcanTelaStudio"

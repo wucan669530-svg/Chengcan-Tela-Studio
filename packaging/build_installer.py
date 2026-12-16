@@ -15,7 +15,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DIST_APP_DIR = ROOT_DIR / "dist" / "ChengcanTelaStudio"
 BUILD_PAYLOAD_DIR = ROOT_DIR / "build" / "installer_payload"
 RELEASE_DIR = ROOT_DIR / "release"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 
 FORBIDDEN_DIR_PREFIXES = ("user_data/", "engine/tela/", "models/diffusion_models/", "outputs/")
 FORBIDDEN_EXTS = {".safetensors", ".gguf", ".pt", ".pth", ".onnx", ".mp4", ".png"}

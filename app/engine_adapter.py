@@ -287,6 +287,12 @@ def build_env(config: dict[str, Any]) -> dict[str, str]:
         path_parts.append(str(tela_bin))
     if TOOLS_FFMPEG_BIN.is_dir():
         path_parts.append(str(TOOLS_FFMPEG_BIN))
+        ff_exe = TOOLS_FFMPEG_BIN / "ffmpeg.exe"
+        fp_exe = TOOLS_FFMPEG_BIN / "ffprobe.exe"
+        if ff_exe.is_file():
+            env["TELA_FFMPEG"] = str(ff_exe)
+        if fp_exe.is_file():
+            env["TELA_FFPROBE"] = str(fp_exe)
     if path_parts:
         existing_path = env.get("PATH", "")
         env["PATH"] = os.pathsep.join(path_parts + ([existing_path] if existing_path else []))
@@ -814,6 +820,8 @@ def scan_models(config: dict[str, Any], engine_info: dict[str, Any]) -> dict[str
             "ref2va": default_ref2va,
             "t2va": default_t2va,
             "fl2va": default_fl2va,
+            "extend": default_ref2va,
+            "dub": default_ref2va,
             "image": default_image_ckpt,
             "edit": default_image_ckpt,
         },
@@ -1208,13 +1216,15 @@ def _snap32(raw_val: Any, fallback: int) -> int:
     try:
         v = int(float(raw_val))
         snapped = ((v + 16) // 32) * 32
-        return max(256, min(2560, snapped))
+        return max(256, min(4096, snapped))
     except (TypeError, ValueError):
         return fallback
 
 
 def _resolve_dimensions(params: dict[str, Any], schema: dict[str, Any]) -> tuple[int, int]:
     res_tier = str(params.get("resolution") or "720p").lower()
+    if res_tier == "1.5k":
+        res_tier = "2k"
     ratio = str(params.get("aspect_ratio") or "16:9")
     all_presets: dict[str, Any] = {}
     all_presets.update(schema.get("resolution_presets") or {})
@@ -1246,7 +1256,12 @@ def _resolve_sampling_params(
     user_sampler = str(params.get("sampler") or "").strip()
     user_knots = str(params.get("knots") or "").strip()
     user_steps_raw = str(params.get("steps") if params.get("steps") is not None else "").strip()
-    user_steps = int(user_steps_raw) if user_steps_raw else None
+    user_steps: int | None = None
+    if user_steps_raw:
+        try:
+            user_steps = max(1, min(100, int(float(user_steps_raw))))
+        except (TypeError, ValueError):
+            user_steps = None
     user_cfg = params.get("cfg") if params.get("cfg") not in (None, "") else None
     user_shift = str(params.get("shift") or "").strip()
 
@@ -1349,6 +1364,14 @@ def build_serve_render_payload(
             bool(str(params.get("dial") or "").strip()),
             bool(str(params.get("refmod") or "").strip()),
             bool(mode_meta["supports_first_last"]),
+            bool(mode_meta.get("supports_extend")),
+            bool(mode_meta.get("supports_dub")),
+            bool(str(params.get("extend_video") or "").strip()),
+            bool(str(params.get("dub_video") or "").strip()),
+            bool(params.get("facefix")),
+            bool(str(params.get("diff_diffusion") or "").strip()),
+            bool(str(params.get("guidance") or "").strip()),
+            bool(str(params.get("slg") or "").strip()),
             has_mask,
             bool(str(params.get("first_frame") or "").strip()),
             bool(str(params.get("last_frame") or "").strip()),
@@ -1376,6 +1399,9 @@ def build_serve_render_payload(
     reblock_reuse = str(params.get("spark_reblock_reuse") or "").strip()
     if reblock_reuse in ("on", "off"):
         options.append(f"spark-reblock-reuse={reblock_reuse}")
+    refiner_residency = str(params.get("refiner_residency") or "").strip().lower()
+    if refiner_residency in ("auto", "host"):
+        options.append(f"refiner-residency={refiner_residency}")
 
     if mode_meta["supports_audio"]:
         audio_mode = str(params.get("audio_mode") or "generate").strip()
@@ -1514,6 +1540,34 @@ def build_render_command(
             argv.extend(["--mask", _format_mask_spec(mask)])
             denoise = str(params.get("denoise") if params.get("denoise") not in (None, "") else "1.0").strip()
             argv.extend(["--denoise", denoise])
+            diff_diff = str(params.get("diff_diffusion") or "").strip().lower()
+            if diff_diff in ("auto", "on", "off") and (not flags or "--diff-diffusion" in flags):
+                argv.extend(["--diff-diffusion", diff_diff])
+
+    # Native Video Continuation (--extend) & Lossless Video Dubbing (--dub)
+    is_dub = bool(mode_meta.get("supports_dub"))
+    if mode_meta.get("supports_extend"):
+        ext_vid = str(params.get("extend_video") or "").strip()
+        if ext_vid and (not flags or "--extend" in flags):
+            ext_spec = _resolve_media_path(ext_vid)
+            ext_frames_raw = str(params.get("extend_frames") or "").strip()
+            if ext_frames_raw:
+                try:
+                    ef = int(ext_frames_raw)
+                    if ef > 0:
+                        ext_spec += f":{ef}"
+                except (TypeError, ValueError):
+                    pass
+            if params.get("extend_no_audio"):
+                ext_spec += ":no-audio"
+            if params.get("extend_soft"):
+                ext_spec += ":soft"
+            argv.extend(["--extend", ext_spec])
+
+    if is_dub:
+        dub_vid = str(params.get("dub_video") or "").strip()
+        if dub_vid and (not flags or "--dub" in flags):
+            argv.extend(["--dub", _resolve_media_path(dub_vid)])
 
     # Prompts
     argv.extend(["--prompt", f"@{prompt_file}"])
@@ -1523,18 +1577,21 @@ def build_render_command(
         neg_file.write_text(neg_text, encoding="utf-8")
         argv.extend(["--prompt-neg", f"@{neg_file}"])
 
-    width, height = _resolve_dimensions(params, schema)
-    argv.extend(["--size", f"{width}x{height}"])
-
-    if mode_meta["is_video"]:
-        frames = _compute_video_frames(params)
-        argv.extend(["--frames", str(frames)])
+    if is_dub:
+        # `--dub` natively inherits source clip size & duration while preserving original video frames
+        width, height, frames = 0, 0, 0
     else:
-        frames = 1
-        argv.extend(["--frames", "1"])
+        width, height = _resolve_dimensions(params, schema)
+        argv.extend(["--size", f"{width}x{height}"])
+        if mode_meta["is_video"]:
+            frames = _compute_video_frames(params)
+            argv.extend(["--frames", str(frames)])
+        else:
+            frames = 1
+            argv.extend(["--frames", "1"])
 
-    # Audio (video modes)
-    if mode_meta["supports_audio"]:
+    # Audio (video modes excluding `--dub`, which manages target soundtrack generation natively)
+    if mode_meta["supports_audio"] and not is_dub:
         audio_mode = str(params.get("audio_mode") or "generate").strip()
         audio_file = str(params.get("audio_file") or "").strip()
         audio_start = str(params.get("audio_start") if params.get("audio_start") is not None else "").strip()
@@ -1571,6 +1628,12 @@ def build_render_command(
         argv.extend(["--cfg", str(cfg_val)])
     if shift_val:
         argv.extend(["--shift", shift_val])
+    guidance_val = str(params.get("guidance") or "").strip()
+    if guidance_val and (not flags or "--guidance" in flags):
+        argv.extend(["--guidance", guidance_val])
+    slg_val = str(params.get("slg") or "").strip()
+    if slg_val and (not flags or "--slg" in flags):
+        argv.extend(["--slg", slg_val])
     argv.extend(["--seed", seed_val])
 
     # LoRA (Base/Turbo from Advanced + dedicated Style LoRA)
@@ -1641,6 +1704,17 @@ def build_render_command(
     reblock_reuse = str(params.get("spark_reblock_reuse") or "").strip()
     if reblock_reuse in ("on", "off") and (not flags or "--spark-reblock-reuse" in flags):
         argv.extend(["--spark-reblock-reuse", reblock_reuse])
+
+    refiner_residency = str(params.get("refiner_residency") or "").strip().lower()
+    if refiner_residency in ("auto", "host") and (not flags or "--refiner-residency" in flags):
+        argv.extend(["--refiner-residency", refiner_residency])
+
+    if params.get("facefix") and (not flags or "--facefix" in flags):
+        argv.append("--facefix")
+
+    metadata_mode = str(params.get("metadata") or "").strip().lower()
+    if metadata_mode in ("embed", "sidecar", "none") and (not flags or "--metadata" in flags):
+        argv.extend(["--metadata", metadata_mode])
 
     # Steering Vectors (--dial) & Character Lock (--refmod)
     dial_val = str(params.get("dial") or "").strip()
@@ -1737,12 +1811,16 @@ def parse_progress_line(line: str, state: dict[str, Any]) -> str:
         low,
     )
     if timings_m:
-        state["timings"] = {
+        timings_obj = {
             "encode": timings_m.group(1),
             "dit": timings_m.group(2),
             "vae": timings_m.group(3),
             "total": timings_m.group(4),
         }
+        vram_m = re.search(r"peak_vram=([0-9.]+\s*[a-z]+)", low)
+        if vram_m:
+            timings_obj["peak_vram"] = vram_m.group(1).upper()
+        state["timings"] = timings_obj
 
     # Step pattern: e.g., "step 3/6" or "[3/6]"
     step_match = re.search(r"(?:step\s*|\[)(\d+)\s*/\s*(\d+)(?:\]|\b)", low)
@@ -1763,7 +1841,13 @@ def parse_progress_line(line: str, state: dict[str, Any]) -> str:
         else:
             state["percent"] = max(state.get("percent", 0), pct)
 
-    if "dit_load" in low or "pdd loaded" in low or any(k in low for k in ("loading", "checkpoint", "weight", "mmap", "preset=")):
+    # Check exact completion/telemetry summaries BEFORE generic keyword matches (`prompt`, `dit`, etc.)
+    if "[tela:perf:warn]" in low:
+        return clean
+    if "[tela:perf]" in low or "stages prompt_ms=" in low or any(k in low for k in ("ffmpeg", "mux", "writing", "saved", "upscal")):
+        state["stage"] = "muxing"
+        state["percent"] = max(state.get("percent", 0), 95)
+    elif "dit_load" in low or "pdd loaded" in low or any(k in low for k in ("loading", "checkpoint", "weight", "mmap", "preset=")):
         state["stage"] = "loading"
         state["percent"] = max(state.get("percent", 0), 12)
     elif "text_weights" in low or "text_encoder" in low or any(k in low for k in ("encode", "prompt", "tokenizer", "qwen")):
@@ -1775,9 +1859,6 @@ def parse_progress_line(line: str, state: dict[str, Any]) -> str:
     elif "decode image_vae" in low or "decode video_vae" in low or any(k in low for k in ("decode", "vae")):
         state["stage"] = "decoding"
         state["percent"] = max(state.get("percent", 0), 88)
-    elif "[tela:perf]" in low or "stages prompt_ms=" in low or any(k in low for k in ("ffmpeg", "mux", "writing", "saved", "upscal")):
-        state["stage"] = "muxing"
-        state["percent"] = max(state.get("percent", 0), 95)
 
     return clean
 

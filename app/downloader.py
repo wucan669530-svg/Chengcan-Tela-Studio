@@ -15,9 +15,9 @@ from typing import Any, Callable
 
 import engine_adapter as ea
 
-USER_AGENT = "Chengcan-Tela-Studio/2.0"
+USER_AGENT = "Chengcan-Tela-Studio/2.1"
 FFMPEG_ESSENTIALS_URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
-FALLBACK_TELA_TAG = "v0.5.20"
+FALLBACK_TELA_TAG = "v0.5.22"
 
 MODEL_CATALOG: list[dict[str, Any]] = [
     {
@@ -175,6 +175,19 @@ MODEL_CATALOG: list[dict[str, Any]] = [
         "size_gb": 0.6,
         "tier_hint": "common",
         "recommended": True,
+    },
+    {
+        "id": "taeh3-preview",
+        "name": "taeh3.safetensors",
+        "title_zh": "TAEH3 轻量实时预览解码器（约 10 MB · v0.5.22 可选）",
+        "title_en": "TAEH3 Fast Preview Decoder (~10 MB · Optional v0.5.22)",
+        "category": "vae",
+        "subdir": "vae",
+        "repo": "Kijai/MiniMax-H3-TAE",
+        "file_path": "vae_approx/taeh3.safetensors",
+        "size_gb": 0.01,
+        "tier_hint": "common",
+        "recommended": False,
     },
 ]
 

@@ -711,8 +711,30 @@ html, body {
 
 .tier-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
+}
+
+.custom-steps-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+
+.custom-steps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.custom-steps-tip {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .tier-card {
@@ -2409,4 +2431,21 @@ html[data-is-video="false"] .video-only-field {
   border-radius: 10px;
   background: #fff;
   padding: 4px;
+}
+
+.extend-opts-row, .openai-api-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.inline-check-field {
+  justify-content: flex-start;
 }

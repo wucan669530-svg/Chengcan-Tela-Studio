@@ -21,6 +21,7 @@
     uiMode: "simple",
     showOptionalRefs: false,
     qualityTier: "balanced",
+    customSteps: 28,
     aspectRatio: "16:9",
     resolution: "720p",
     customWidth: 1280,
@@ -42,11 +43,13 @@
     selectedOutputs: new Set(),
     hadDraft: false,
     modeDrafts: {},
-    refsByMode: { ref2va: [], t2va: [], fl2va: [], image: [], edit: [] },
+    refsByMode: { ref2va: [], t2va: [], fl2va: [], extend: [], dub: [], image: [], edit: [] },
 
     refs: [], // { path, url, filename, kind, mode }
     firstFrame: null, // { path, url, filename }
     lastFrame: null,
+    extendVideo: null,
+    dubVideo: null,
     canvas: null,
     mask: null,
     controlMedia: null,
@@ -196,6 +199,15 @@
           : "当前未常驻，每次生成结束后立即释放全部显存；启用后模型留在显存中，连续生图/生视频省去重复读盘时间。";
       }
     }
+    const openAiRow = $("daemonOpenAiRow");
+    const openAiUrlEl = $("daemonOpenAiUrl");
+    if (openAiRow && openAiUrlEl) {
+      const showApi = Boolean(d.ready && d.port > 0);
+      openAiRow.hidden = !showApi;
+      if (showApi) {
+        openAiUrlEl.textContent = `http://127.0.0.1:${d.port}/v1`;
+      }
+    }
   }
 
   function applyLanguage(lang) {
@@ -224,6 +236,8 @@
       setTxt("enqueueBtn", "enqueue_btn");
       setTxt("stopBtn", "stop_btn");
       setTxt("actOpenLocation", "act_open_loc");
+      setTxt("actNativeExtend", "act_native_extend");
+      setTxt("actRedubVideo", "act_redub_video");
       setTxt("actContinueLastFrame", "act_continue_last");
       setTxt("actReuseParams", "act_reuse");
       setTxt("actUseAsRef", "act_use_ref");
@@ -279,6 +293,7 @@
       prompt: $("promptInput") ? $("promptInput").value : "",
       promptNeg: $("promptNegInput") ? $("promptNegInput").value : "",
       qualityTier: state.qualityTier,
+      customSteps: state.customSteps,
       aspectRatio: state.aspectRatio,
       resolution: state.resolution,
       customWidth: state.customWidth,
@@ -326,10 +341,10 @@
         max_seconds: prof.safe_limits?.max_seconds || 8,
       },
       image: {
-        resolution: "1.5k",
+        resolution: "2k",
         quality_tier: "balanced",
         aspect_ratio: "3:4",
-        max_res: "2k",
+        max_res: "4k",
       },
       edit: {
         resolution: "match_source",
@@ -348,8 +363,9 @@
     const def = getModeHardwareDefaults(modeId);
     const isImageMode = modeId === "image" || modeId === "edit";
     if (isImageMode) {
+      if (state.resolution === "1.5k") state.resolution = "2k";
       const validImgRes = [
-        ...Object.keys(state.schema.image_resolution_presets || { "1k": 1, "1.5k": 1, "2k": 1 }),
+        ...Object.keys(state.schema.image_resolution_presets || { "1k": 1, "2k": 1, "3k": 1, "4k": 1 }),
         "custom",
       ];
       if (modeId === "edit") validImgRes.unshift("match_source");
@@ -402,6 +418,7 @@
         $("promptNegInput").hidden = !(md.promptNeg && md.promptNeg.length > 0);
       }
       if (md.qualityTier) state.qualityTier = md.qualityTier;
+      state.customSteps = clampSteps(md.customSteps, targetMode === "image" || targetMode === "edit" ? 28 : 20);
       if (md.aspectRatio) state.aspectRatio = md.aspectRatio;
       if (md.resolution) state.resolution = md.resolution;
       if (md.customWidth) state.customWidth = snap32(md.customWidth, 1280);
@@ -423,6 +440,7 @@
       state.styleLoraStrength = "0.75";
       state.styleLoraMode = "branch";
       state.showOptionalRefs = false;
+      state.customSteps = targetMode === "image" || targetMode === "edit" ? 28 : 20;
       applyDefaultsToCurrentMode(targetMode, false);
     }
   }
@@ -490,10 +508,16 @@
     } catch (_) {}
   }
 
+  function clampSteps(val, fallback = 28) {
+    const n = parseInt(val, 10);
+    if (Number.isNaN(n)) return fallback;
+    return Math.max(1, Math.min(100, n));
+  }
+
   function snap32(val, fallback) {
     const n = parseInt(val, 10);
     if (Number.isNaN(n)) return fallback;
-    return Math.max(256, Math.min(2560, Math.round(n / 32) * 32));
+    return Math.max(256, Math.min(4096, Math.round(n / 32) * 32));
   }
 
   function getResolvedDimensions() {
@@ -551,7 +575,7 @@
       ? "+ Add Reference Images (Optional)"
       : "+ 添加参考图（可选）";
 
-    $("refZoneWrap").hidden = !(meta.id === "ref2va" || (isImageOptional && state.showOptionalRefs));
+    $("refZoneWrap").hidden = !(meta.id === "ref2va" || meta.id === "extend" || (isImageOptional && state.showOptionalRefs));
     if ($("voiceRefBar")) $("voiceRefBar").hidden = !meta.is_video;
     if ($("refFileInput")) {
       $("refFileInput").accept = meta.is_video
@@ -560,6 +584,8 @@
     }
     $("fl2vaZoneWrap").hidden = !meta.supports_first_last;
     $("editZoneWrap").hidden = !meta.supports_canvas;
+    if ($("extendZoneWrap")) $("extendZoneWrap").hidden = !meta.supports_extend;
+    if ($("dubZoneWrap")) $("dubZoneWrap").hidden = !meta.supports_dub;
     if ($("editDenoiseRow")) {
       $("editDenoiseRow").hidden = !(meta.supports_canvas && Boolean(state.mask));
     }
@@ -573,13 +599,24 @@
         : "✨ 当前：智能指令修图（已自动绑定原图 <Picture 1>，直接写改哪里即可，无需蒙版）";
     }
     $("audioAttachRow").hidden = !(meta.supports_audio && (state.audioMode === "custom" || Boolean(state.audioFile)));
-    $("videoOptionsRow").hidden = !meta.is_video;
+    $("videoOptionsRow").hidden = !meta.is_video || Boolean(meta.supports_dub);
+    if ($("resFieldBlock")) $("resFieldBlock").hidden = Boolean(meta.supports_dub);
 
     if (meta.supports_first_last) {
       $("mediaCardTitle").textContent = isEn ? "First & Last Frames" : "首尾帧画面";
       $("mediaCardHint").textContent = isEn
         ? "Upload First Frame (Required), Last Frame & optional voice"
         : "上传起始帧（必填）、结束帧与可选参考声音";
+    } else if (meta.supports_extend) {
+      $("mediaCardTitle").textContent = isEn ? "Source Video & Optional Refs" : "待续拍源视频与参考素材";
+      $("mediaCardHint").textContent = isEn
+        ? "Upload video clip to continue motion, audio, or <Picture>/<Audio> refs"
+        : "上传上一段视频（必填），可搭配参考人像与参考声音继续往下拍";
+    } else if (meta.supports_dub) {
+      $("mediaCardTitle").textContent = isEn ? "Source Video & Voice Reference" : "无损换配音视频与参考音色";
+      $("mediaCardHint").textContent = isEn
+        ? "Upload video to redub losslessly with prompt & optional <Audio 1> voice clone"
+        : "上传视频（原画无损直通），填写声音/拟音描述或录制参考音色";
     } else if (meta.id === "t2va") {
       $("mediaCardTitle").textContent = isEn ? "Reference Voice (Optional)" : "参考声音（可选 · 音色克隆）";
       $("mediaCardHint").textContent = isEn
@@ -615,6 +652,8 @@
             ref2va: "Video Settings (Ref)",
             t2va: "Text-to-Video Settings",
             fl2va: "Transition Settings",
+            extend: "Continuation Settings",
+            dub: "Lossless Dubbing Settings",
             image: "Image Generation Settings",
             edit: "Image Edit Settings",
           }
@@ -622,6 +661,8 @@
             ref2va: "参考生视频设置",
             t2va: "文生视频设置",
             fl2va: "首尾帧转场设置",
+            extend: "视频续拍设置",
+            dub: "视频重配音设置",
             image: "文生图出图设置",
             edit: "图像编辑输出设置",
           };
@@ -663,6 +704,14 @@
         $("modeSettingsBannerText").textContent = isEn
           ? `${profName}: ${resTag} · ${def.duration_seconds || 3}s smooth transition · Mute default`
           : `推荐 (${profName})：${resTag} · ${def.duration_seconds || 3}秒平滑转场 · 默认无声`;
+      } else if (meta.id === "extend") {
+        $("modeSettingsBannerText").textContent = isEn
+          ? `${profName}: ${resTag} · ${def.duration_seconds || 3}s native extend (--extend) · Seamless A/V`
+          : `推荐 (${profName})：${resTag} · 续拍 ${def.duration_seconds || 3}秒 (--extend) · 声画原生衔接`;
+      } else if (meta.id === "dub") {
+        $("modeSettingsBannerText").textContent = isEn
+          ? `Lossless video copy (-c:v copy) + AI Audio / Voice Clone (--dub)`
+          : `原生无损重配音 (--dub)：原画面 0 重编码直通，按提示词重配对白与环境音`;
       } else if (meta.id === "t2va") {
         $("modeSettingsBannerText").textContent = isEn
           ? `${profName}: ${resTag} · ${def.duration_seconds || 5}s text-to-video · Auto audio`
@@ -742,23 +791,74 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `tier-card ${tier.id === state.qualityTier ? "active" : ""}`;
-      const tTitle = (!isImgMode && dict?.tier_names?.[tier.id]) || tier.label;
-      const tDesc = (!isImgMode && dict?.tier_descs?.[tier.id]) || tier.desc;
+      const tTitle =
+        (isImgMode ? dict?.image_tier_names?.[tier.id] : dict?.tier_names?.[tier.id]) || tier.label;
+      const tDesc =
+        (isImgMode ? dict?.image_tier_descs?.[tier.id] : dict?.tier_descs?.[tier.id]) || tier.desc;
       btn.innerHTML = `
         <div class="tier-title"><span>${tier.icon}</span><span>${escHtml(tTitle)}</span></div>
         <div class="tier-desc">${escHtml(tDesc)}</div>
       `;
       btn.addEventListener("click", () => {
         state.qualityTier = tier.id;
+        if ($("advSteps")) $("advSteps").value = "";
+        if ($("advKnots")) $("advKnots").value = "";
+        if (tier.id === "custom") {
+          state.customSteps = clampSteps(state.customSteps, isImgMode ? 28 : 20);
+        }
         saveDraft();
         renderTierAndSegments();
+        updateSpecReadout();
         if ($("advancedDetails")?.open) refreshCmdPreview();
       });
       tierGrid.appendChild(btn);
     }
 
+    const customStepsRow = $("customStepsRow");
+    if (customStepsRow) {
+      const showCustomSteps = state.qualityTier === "custom";
+      customStepsRow.hidden = !showCustomSteps;
+      if (showCustomSteps) {
+        const curSteps = clampSteps(state.customSteps, isImgMode ? 28 : 20);
+        state.customSteps = curSteps;
+        if ($("customStepsLabel")) {
+          $("customStepsLabel").textContent = isEn ? "Custom Sampling Steps (1-100)" : "自定义采样步数 (1~100 步)";
+        }
+        if ($("customStepsUnit")) {
+          $("customStepsUnit").textContent = isEn ? "steps" : "步";
+        }
+        if ($("customStepsSlider")) $("customStepsSlider").value = String(Math.min(60, curSteps));
+        if ($("customStepsInput")) $("customStepsInput").value = String(curSteps);
+        const quickBox = $("customStepsQuickGroup");
+        if (quickBox) {
+          quickBox.innerHTML = "";
+          const presets = isImgMode ? [8, 16, 24, 30, 50] : [8, 12, 20, 30, 50];
+          for (const sv of presets) {
+            const qb = document.createElement("button");
+            qb.type = "button";
+            qb.className = `seg-btn ${curSteps === sv ? "active" : ""}`;
+            qb.textContent = isEn ? `${sv}` : `${sv}步`;
+            qb.addEventListener("click", () => {
+              state.customSteps = sv;
+              if ($("advSteps")) $("advSteps").value = "";
+              saveDraft();
+              renderTierAndSegments();
+              updateSpecReadout();
+              if ($("advancedDetails")?.open) refreshCmdPreview();
+            });
+            quickBox.appendChild(qb);
+          }
+        }
+        if ($("customStepsTip")) {
+          $("customStepsTip").textContent = isEn
+            ? "Note: Official MiniMax-H3 PDD weights are distilled for 6 steps; 16-50 steps work best with non-PDD / custom fine-tuned checkpoints or LoRAs."
+            : "说明：官方 PDD 蒸馏权重原生 6 步最快最稳；更高步数 (16~50步) 适合精细光影微调或非 PDD 微调权重。";
+        }
+      }
+    }
+
     if ($("ratioFieldBlock")) {
-      $("ratioFieldBlock").hidden = meta.id === "edit" && state.resolution === "match_source";
+      $("ratioFieldBlock").hidden = (meta.id === "edit" && state.resolution === "match_source") || Boolean(meta.supports_dub);
     }
     const ratioGroup = $("ratioGroup");
     ratioGroup.innerHTML = "";
@@ -799,7 +899,12 @@
     const resPresetObj = isImgMode
       ? state.schema.image_resolution_presets || state.schema.resolution_presets
       : state.schema.resolution_presets;
-    const imgLabels = { "1k": meta.id === "edit" ? "1K" : "1K 标准", "1.5k": meta.id === "edit" ? "1.5K" : "1.5K 高清", "2k": meta.id === "edit" ? "2K" : "2K 超清" };
+    const imgLabels = {
+      "1k": meta.id === "edit" ? "1K" : isEn ? "1K Std" : "1K 标准",
+      "2k": meta.id === "edit" ? "2K" : isEn ? "2K HD" : "2K 高清",
+      "3k": meta.id === "edit" ? "3K" : isEn ? "3K Ultra" : "3K 超清",
+      "4k": meta.id === "edit" ? "4K" : isEn ? "4K Native" : "4K 原生",
+    };
     for (const key of Object.keys(resPresetObj)) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -878,6 +983,23 @@
     const meta = currentModeMeta();
     const dims = getResolvedDimensions();
     const mp = ((dims.width * dims.height) / 1000000).toFixed(2);
+    const getEffectiveStepsText = () => {
+      const advS = $("advSteps")?.value?.trim();
+      if (advS) return `${clampSteps(advS, 20)}步`;
+      if (state.qualityTier === "custom") return `${clampSteps(state.customSteps, meta.is_video ? 20 : 28)}步`;
+      if (!meta.is_video) {
+        const it = (state.schema.image_quality_tiers || []).find((x) => x.id === state.qualityTier);
+        if (it?.params?.native_pdd) return "6步(PDD)";
+        if (it?.params?.steps) return `${it.params.steps}步`;
+      }
+      return "";
+    };
+    const stepsSuffix = getEffectiveStepsText();
+    if (meta.supports_dub) {
+      $("specReadout").textContent = state.language === "en" ? "Match Source Video · Lossless Dub" : "跟随源视频 · 无损换配音";
+      updateHardwareGuard();
+      return;
+    }
     if (meta.is_video) {
       const explicitFrames = Number($("advFrames")?.value || 0);
       let frames;
@@ -894,13 +1016,15 @@
       if (state.uiMode === "simple") {
         $("specReadout").textContent = `${dims.width}×${dims.height} · ${secTxt}`;
       } else {
-        $("specReadout").textContent = `${dims.width}×${dims.height} (${mp}MP) · ${frames}帧 · ${secTxt}`;
+        const sPart = state.qualityTier === "custom" || $("advSteps")?.value?.trim() ? ` · ${stepsSuffix}` : "";
+        $("specReadout").textContent = `${dims.width}×${dims.height} (${mp}MP) · ${frames}帧 · ${secTxt}${sPart}`;
       }
     } else {
       if (state.uiMode === "simple") {
         $("specReadout").textContent = `${dims.width}×${dims.height} · 单张图像`;
       } else {
-        $("specReadout").textContent = `${dims.width}×${dims.height} (${mp}MP) · 单张图像`;
+        const sPart = stepsSuffix ? ` · ${stepsSuffix}` : "";
+        $("specReadout").textContent = `${dims.width}×${dims.height} (${mp}MP) · 单张图像${sPart}`;
       }
     }
     updateHardwareGuard();
@@ -929,6 +1053,8 @@
         state.refs.length > 0 ||
         Boolean(state.firstFrame) ||
         Boolean(state.lastFrame) ||
+        Boolean(state.extendVideo) ||
+        Boolean(state.dubVideo) ||
         Boolean(state.canvas) ||
         Boolean(state.mask);
       $("clearRefsBtn").hidden = !hasAny;
@@ -1108,6 +1234,8 @@
         state.refs.length > 0 ||
         Boolean(state.firstFrame) ||
         Boolean(state.lastFrame) ||
+        Boolean(state.extendVideo) ||
+        Boolean(state.dubVideo) ||
         Boolean(state.canvas) ||
         Boolean(state.mask);
       $("clearRefsBtn").hidden = !hasAny;
@@ -1389,6 +1517,15 @@
     fillQuant($("advQuantAttn"), s.quant_options.attn);
 
     populateSelect($("advSampler"), s.samplers, "跟随档位");
+    if ($("advGuidance")) {
+      populateSelect(
+        $("advGuidance"),
+        (s.guidance_options || []).filter((g) => g.id),
+        "默认（跟随模型）",
+        "id",
+        (g) => g.label
+      );
+    }
 
     const upEl = $("advUpscaler");
     upEl.innerHTML = "";
@@ -1452,11 +1589,13 @@
     const includeRefs =
       state.mode === "ref2va" ||
       state.mode === "fl2va" ||
+      state.mode === "extend" ||
+      state.mode === "dub" ||
       state.mode === "t2va" ||
       (state.mode === "image" && state.showOptionalRefs);
     const activeRefs = includeRefs
       ? state.refs.filter((r) => {
-          if (state.mode === "t2va") return r.kind === "audio";
+          if (state.mode === "t2va" || state.mode === "dub") return r.kind === "audio";
           if (state.mode === "image") return r.kind !== "audio";
           return true;
         })
@@ -1483,6 +1622,11 @@
       })),
       first_frame: state.firstFrame?.path || "",
       last_frame: state.lastFrame?.path || "",
+      extend_video: state.extendVideo?.path || "",
+      extend_frames: $("extendFramesSelect")?.value || "",
+      extend_no_audio: Boolean($("extendNoAudioCheck")?.checked),
+      extend_soft: Boolean($("extendSoftCheck")?.checked),
+      dub_video: state.dubVideo?.path || "",
       canvas: state.canvas?.path || "",
       mask: state.mask?.path || "",
       denoise: $("denoiseInput").value,
@@ -1492,6 +1636,7 @@
       vram_budget: $("advVramBudget").value,
       ram_budget: $("advRamBudget")?.value || "auto",
       preload_codecs: $("advPreloadCodecs")?.value || "auto",
+      refiner_residency: $("advRefinerResidency")?.value || "",
       window_frames: $("advWindowFrames")?.value || "",
       lora: $("advLora").value,
       lora_strength: $("advLoraStrength").value,
@@ -1506,7 +1651,11 @@
         attn: $("advQuantAttn").value,
       },
       sampler: $("advSampler").value,
-      steps: $("advSteps").value,
+      steps:
+        $("advSteps").value.trim() ||
+        (state.qualityTier === "custom"
+          ? String(clampSteps(state.customSteps, currentModeMeta().is_video ? 20 : 28))
+          : ""),
       frames: $("advFrames").value,
       knots: $("advKnots").value,
       cfg: $("advCfg").value,
@@ -1514,6 +1663,11 @@
       seed: effectiveSeed,
       spark: $("advSpark").value,
       spark_reblock_reuse: $("advSparkReblock").value,
+      guidance: $("advGuidance")?.value || "",
+      slg: $("advSlg")?.value?.trim() || "",
+      facefix: Boolean($("advFacefix")?.checked),
+      diff_diffusion: $("advDiffDiffusion")?.value || "",
+      metadata: $("advMetadata")?.value || "",
       upscaler: $("advUpscaler").value,
       crf: $("advCrf").value,
       dial: $("advDial").value,
@@ -1559,6 +1713,7 @@
     setVal("advVramBudget", p.vram_budget ?? "auto");
     setVal("advRamBudget", p.ram_budget ?? "auto");
     setVal("advPreloadCodecs", p.preload_codecs ?? "auto");
+    if ($("advRefinerResidency")) $("advRefinerResidency").value = p.refiner_residency ?? "";
     setVal("advWindowFrames", p.window_frames ?? "");
     setVal("advLora", p.lora ?? "");
     setVal("advLoraStrength", p.lora_strength ?? "1.0");
@@ -1568,7 +1723,12 @@
     state.styleLoraMode = p.style_lora_mode ?? "branch";
     syncStyleLoraControls();
     setVal("advSampler", p.sampler ?? "");
-    setVal("advSteps", p.steps ?? "");
+    if (p.quality_tier === "custom" && p.steps) {
+      state.customSteps = clampSteps(p.steps, currentModeMeta().is_video ? 20 : 28);
+      setVal("advSteps", "");
+    } else {
+      setVal("advSteps", p.steps ?? "");
+    }
     setVal("advFrames", p.frames ?? "");
     setVal("advKnots", p.knots ?? "");
     setVal("advCfg", p.cfg ?? "");
@@ -1576,6 +1736,14 @@
     setVal("advSeed", p.seed ?? "-1");
     setVal("advSpark", p.spark ?? "on");
     setVal("advSparkReblock", p.spark_reblock_reuse ?? "");
+    if ($("advGuidance")) $("advGuidance").value = p.guidance ?? "";
+    if ($("advSlg")) $("advSlg").value = p.slg ?? "";
+    if ($("advFacefix")) $("advFacefix").checked = Boolean(p.facefix);
+    if ($("advDiffDiffusion")) $("advDiffDiffusion").value = p.diff_diffusion ?? "";
+    if ($("advMetadata")) $("advMetadata").value = p.metadata ?? "";
+    if ($("extendFramesSelect")) $("extendFramesSelect").value = p.extend_frames ?? "";
+    if ($("extendNoAudioCheck")) $("extendNoAudioCheck").checked = Boolean(p.extend_no_audio);
+    if ($("extendSoftCheck")) $("extendSoftCheck").checked = Boolean(p.extend_soft);
     setVal("advUpscaler", p.upscaler ?? "");
     setVal("advCrf", p.crf ?? "16");
     setVal("advDial", p.dial ?? "");
@@ -1619,6 +1787,7 @@
     if ($("advVramBudget") && ap.vram_budget) $("advVramBudget").value = ap.vram_budget;
     if ($("advRamBudget") && ap.ram_budget) $("advRamBudget").value = ap.ram_budget;
     if ($("advPreloadCodecs") && ap.preload_codecs) $("advPreloadCodecs").value = ap.preload_codecs;
+    if ($("advRefinerResidency")) $("advRefinerResidency").value = ap.refiner_residency || "";
     if ($("advQuantVae") && ap.vae_video_dec) $("advQuantVae").value = ap.vae_video_dec;
     if ($("advWindowFrames")) {
       $("advWindowFrames").value = ap.window_frames && Number(ap.window_frames) > 0 ? String(ap.window_frames) : "";
@@ -1637,6 +1806,11 @@
     const modeDef = getModeHardwareDefaults(meta.id);
     const reasons = [];
 
+    if (meta.supports_dub) {
+      $("specReadout").textContent = state.language === "en" ? "Match Source Video · Lossless Dub" : "跟随源视频 · 无损换配音";
+      updateHardwareGuard();
+      return;
+    }
     if (meta.is_video) {
       const rank = { "480p": 1, "720p": 2, "1080p": 3 };
       const maxRes = modeDef.max_res || prof.safe_limits?.max_res || "1080p";
@@ -1662,14 +1836,15 @@
         );
       }
     } else {
-      const imgRank = { "1k": 1, "1.5k": 2, "2k": 3 };
-      const maxImgRes = modeDef.max_res || "2k";
-      let curImgRank = imgRank[state.resolution] || 1;
+      const imgRank = { "1k": 1, "2k": 2, "3k": 3, "4k": 4 };
+      const maxImgRes = modeDef.max_res || "4k";
+      const curKey = state.resolution === "1.5k" ? "2k" : state.resolution;
+      let curImgRank = imgRank[curKey] || 1;
       if (state.resolution === "custom" || state.resolution === "match_source") {
         const edge = Math.max(Number(state.customWidth || 0), Number(state.customHeight || 0));
-        curImgRank = edge >= 1700 ? 3 : edge >= 1350 ? 2 : 1;
+        curImgRank = edge >= 3400 ? 4 : edge >= 2700 ? 3 : edge >= 1900 ? 2 : 1;
       }
-      if (curImgRank > (imgRank[maxImgRes] || 3)) {
+      if (curImgRank > (imgRank[maxImgRes] || 4)) {
         reasons.push(
           state.language === "en"
             ? `Image size exceeds safe tier (${maxImgRes.toUpperCase()})`
@@ -2043,12 +2218,16 @@
       img.hidden = true;
       actions.hidden = true;
       if (metaDetails) metaDetails.hidden = true;
+      if ($("actNativeExtend")) $("actNativeExtend").hidden = true;
+      if ($("actRedubVideo")) $("actRedubVideo").hidden = true;
       if ($("actContinueLastFrame")) $("actContinueLastFrame").hidden = true;
       return;
     }
 
     empty.hidden = true;
     actions.hidden = false;
+    if ($("actNativeExtend")) $("actNativeExtend").hidden = item.type !== "video";
+    if ($("actRedubVideo")) $("actRedubVideo").hidden = item.type !== "video";
     if ($("actContinueLastFrame")) {
       $("actContinueLastFrame").hidden = item.type !== "video";
     }
@@ -2620,9 +2799,15 @@
     const items = [
       ["引擎版本", `${e.version || "未知"} (${e.abi || "-"})`],
       ["CUDA 工具链", `${build.cuda_toolkit || "-"} · L2 Hint: ${build.l2_hints ? "开" : "关"}`],
-      ["GPU 显卡", gpu.name || "未检测到"],
+      ["GPU 显卡", `${gpu.name || "未检测到"}${gpu.kernel_image_ok === true ? " ✓" : ""}`],
       ["可用显存", gpu.vram_total_mb ? `${gpu.vram_free_mb} / ${gpu.vram_total_mb} MB` : "-"],
       ["系统内存", doc.host?.ram_total_mb ? `${doc.host.ram_avail_mb} / ${doc.host.ram_total_mb} MB` : "-"],
+      [
+        "WDDM 锁页安全区",
+        doc.host?.pin_free_bytes
+          ? `${(doc.host.pin_free_bytes / (1024 * 1024 * 1024)).toFixed(1)} GB (${doc.host.allow_pin ? "已启用" : "禁用"})`
+          : "-",
+      ],
       [
         "FFmpeg",
         media.ffmpeg || state.models?.readiness?.has_ffmpeg
@@ -2882,6 +3067,16 @@
     };
     $("daemonPill")?.addEventListener("click", () => setDaemonEnabled(!state.daemon?.enabled));
     $("daemonToggleBtn")?.addEventListener("click", () => setDaemonEnabled(!state.daemon?.enabled));
+    $("copyOpenAiUrlBtn")?.addEventListener("click", async () => {
+      const urlTxt = $("daemonOpenAiUrl")?.textContent?.trim();
+      if (!urlTxt) return;
+      try {
+        await navigator.clipboard.writeText(urlTxt);
+        toast(`已复制 OpenAI 兼容接口地址：${urlTxt}`, "ok");
+      } catch (_) {
+        toast("复制失败，请手动复制地址", "error");
+      }
+    });
     $("daemonReleaseBtn")?.addEventListener("click", async () => {
       try {
         const res = await api("/api/daemon/stop", { method: "POST" });
@@ -3134,10 +3329,14 @@
       state.refs = [];
       state.firstFrame = null;
       state.lastFrame = null;
+      state.extendVideo = null;
+      state.dubVideo = null;
       state.canvas = null;
       state.mask = null;
       renderSlot("firstFrame", "firstFramePreview", "+ 点击或拖入首帧图片");
       renderSlot("lastFrame", "lastFramePreview", "+ 点击或拖入尾帧图片");
+      renderSlot("extendVideo", "extendVideoPreview", "+ 点击或拖入要续拍的源视频 (.mp4)");
+      renderSlot("dubVideo", "dubVideoPreview", "+ 点击或拖入待配音视频 (.mp4)");
       renderSlot("canvas", "canvasPreview", "+ 点击或拖入需要编辑的原图");
       renderSlot("mask", "maskPreview", "+ 可选：黑白遮罩图");
       renderRefs();
@@ -3269,6 +3468,38 @@
         toast("复制失败，请手动复制", "error");
       }
     });
+    $("actNativeExtend")?.addEventListener("click", () => {
+      if (!state.activeOutput || state.activeOutput.type !== "video") return;
+      const item = state.activeOutput;
+      switchMode("extend");
+      state.extendVideo = {
+        path: item.path || `outputs/${item.name}`,
+        url: item.url,
+        filename: item.name,
+        kind: "video",
+      };
+      renderSlot("extendVideo", "extendVideoPreview", "+ 点击或拖入要续拍的源视频 (.mp4)");
+      syncModeUI();
+      saveDraft();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      toast("已将成片填入「视频续拍」，写下一镜动作即可直接生成！", "ok");
+    });
+    $("actRedubVideo")?.addEventListener("click", () => {
+      if (!state.activeOutput || state.activeOutput.type !== "video") return;
+      const item = state.activeOutput;
+      switchMode("dub");
+      state.dubVideo = {
+        path: item.path || `outputs/${item.name}`,
+        url: item.url,
+        filename: item.name,
+        kind: "video",
+      };
+      renderSlot("dubVideo", "dubVideoPreview", "+ 点击或拖入待配音视频 (.mp4)");
+      syncModeUI();
+      saveDraft();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      toast("已载入原片到「视频配音」（画面无损直通），请填写配音描述或录制参考音色！", "ok");
+    });
     $("actContinueLastFrame")?.addEventListener("click", async () => {
       if (!state.activeOutput || state.activeOutput.type !== "video") return;
       try {
@@ -3335,6 +3566,8 @@
     // Slots
     bindSlot("firstFrameSlot", "firstFrameInput", "firstFrame", "firstFramePreview", "+ 点击或拖入首帧图片");
     bindSlot("lastFrameSlot", "lastFrameInput", "lastFrame", "lastFramePreview", "+ 点击或拖入尾帧图片");
+    bindSlot("extendVideoSlot", "extendVideoInput", "extendVideo", "extendVideoPreview", "+ 点击或拖入要续拍的源视频 (.mp4)");
+    bindSlot("dubVideoSlot", "dubVideoInput", "dubVideo", "dubVideoPreview", "+ 点击或拖入待配音视频 (.mp4)");
     bindSlot("canvasSlot", "canvasInput", "canvas", "canvasPreview", "+ 点击或拖入需要编辑的原图");
     bindSlot("maskSlot", "maskInput", "mask", "maskPreview", "+ 可选：黑白遮罩图");
 
@@ -3430,6 +3663,36 @@
     });
     $("advFrames")?.addEventListener("input", () => {
       updateSpecReadout();
+    });
+    const syncCustomSteps = (rawVal, normalizeInput = false) => {
+      const parsed = parseInt(rawVal, 10);
+      if (Number.isNaN(parsed)) return;
+      const clamped = clampSteps(parsed, currentModeMeta().is_video ? 20 : 28);
+      state.customSteps = clamped;
+      if ($("advSteps")) $("advSteps").value = "";
+      if ($("customStepsSlider")) $("customStepsSlider").value = String(Math.min(60, clamped));
+      if (normalizeInput && $("customStepsInput")) $("customStepsInput").value = String(clamped);
+      document.querySelectorAll("#customStepsQuickGroup .seg-btn").forEach((qb) => {
+        const val = parseInt(qb.textContent, 10);
+        qb.classList.toggle("active", val === clamped);
+      });
+      saveDraft();
+      updateSpecReadout();
+      if ($("advancedDetails")?.open) refreshCmdPreview();
+    };
+    $("customStepsSlider")?.addEventListener("input", (e) => {
+      if ($("customStepsInput")) $("customStepsInput").value = String(e.target.value);
+      syncCustomSteps(e.target.value, false);
+    });
+    $("customStepsInput")?.addEventListener("input", (e) => {
+      syncCustomSteps(e.target.value, false);
+    });
+    $("customStepsInput")?.addEventListener("change", (e) => {
+      syncCustomSteps(e.target.value, true);
+    });
+    $("advSteps")?.addEventListener("input", () => {
+      updateSpecReadout();
+      if ($("advancedDetails")?.open) refreshCmdPreview();
     });
 
     $("toggleOptionalRefBtn").addEventListener("click", () => {

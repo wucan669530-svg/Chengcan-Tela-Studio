@@ -133,6 +133,49 @@
           </div>
         </div>
 
+        <!-- Extend Video zone (extend · tela 0.5.22 --extend) -->
+        <div id="extendZoneWrap" hidden>
+          <div class="edit-mode-hint" id="extendHint">⏩ 上传一段已有视频作为前情，原生衔接动作与声音继续往后生成下一镜</div>
+          <div class="slot-card" id="extendVideoSlot">
+            <input type="file" id="extendVideoInput" accept="video/*,.mp4,.mov,.mkv,.webm" hidden>
+            <div class="slot-label">源视频 <span class="tag-required">必填</span></div>
+            <div class="slot-body" id="extendVideoPreview">
+              <span class="slot-placeholder">+ 点击或拖入要续拍的源视频 (.mp4)</span>
+            </div>
+          </div>
+          <div class="extend-opts-row">
+            <label class="inline-pair" style="font-size:12px">
+              <span class="muted-text">参考结尾帧数</span>
+              <select id="extendFramesSelect" class="ref-mode-select">
+                <option value="">自动衔接</option>
+                <option value="8">8 帧 (快速过渡)</option>
+                <option value="16">16 帧 (稳态衔接)</option>
+                <option value="24">24 帧 (强动作延续)</option>
+              </select>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="extendNoAudioCheck">
+              <span>重配声音</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="extendSoftCheck">
+              <span>柔和过渡</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Lossless Video Dubbing zone (dub · tela 0.5.22 --dub) -->
+        <div id="dubZoneWrap" hidden>
+          <div class="edit-mode-hint" id="dubHint">🔊 无损保留原视频画面 (-c:v copy)，AI 按提示词与可选参考音色 &lt;Audio 1&gt; 生成全新同步配音与环境音效</div>
+          <div class="slot-card" id="dubVideoSlot">
+            <input type="file" id="dubVideoInput" accept="video/*,.mp4,.mov,.mkv,.webm" hidden>
+            <div class="slot-label">待配音视频 <span class="tag-required">必填</span></div>
+            <div class="slot-body" id="dubVideoPreview">
+              <span class="slot-placeholder">+ 点击或拖入待配音视频 (.mp4)</span>
+            </div>
+          </div>
+        </div>
+
         <!-- Dedicated Reference Voice bar (all video modes: ref2va / t2va / fl2va) -->
         <div class="voice-ref-bar" id="voiceRefBar" hidden>
           <input type="file" id="voiceRefInput" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac" multiple hidden>
@@ -234,6 +277,18 @@
         <div class="field-block tier-block pro-only">
           <label class="field-label" id="tierFieldLabel">画质与速度</label>
           <div class="tier-grid" id="tierGrid"></div>
+          <div class="custom-steps-box" id="customStepsRow" hidden>
+            <div class="custom-steps-head">
+              <span class="muted-text" id="customStepsLabel">自定义采样步数</span>
+              <div class="seg-group" id="customStepsQuickGroup"></div>
+            </div>
+            <div class="custom-duration-row">
+              <input type="range" id="customStepsSlider" min="1" max="60" step="1" value="28" title="拖动调节采样步数">
+              <input type="number" id="customStepsInput" class="duration-num-input" min="1" max="100" step="1" value="28" title="自定义采样步数 (1~100)">
+              <span class="muted-text" id="customStepsUnit">步</span>
+            </div>
+            <div class="custom-steps-tip muted-text" id="customStepsTip"></div>
+          </div>
         </div>
 
         <!-- Aspect Ratio & Resolution -->
@@ -242,13 +297,13 @@
             <label class="field-label" id="ratioFieldLabel">画面比例</label>
             <div class="seg-group" id="ratioGroup"></div>
           </div>
-          <div class="field-block">
+          <div class="field-block" id="resFieldBlock">
             <label class="field-label" id="resFieldLabel">清晰度</label>
             <div class="seg-group" id="resGroup"></div>
             <div class="custom-res-row" id="customResRow" hidden>
-              <input type="number" id="customWidthInput" class="duration-num-input" min="256" max="2560" step="32" value="1280" title="宽度（自动对齐32的倍数）">
+              <input type="number" id="customWidthInput" class="duration-num-input" min="256" max="4096" step="32" value="1280" title="宽度（256~4096，自动对齐32的倍数）">
               <span class="muted-text">×</span>
-              <input type="number" id="customHeightInput" class="duration-num-input" min="256" max="2560" step="32" value="704" title="高度（自动对齐32的倍数）">
+              <input type="number" id="customHeightInput" class="duration-num-input" min="256" max="4096" step="32" value="704" title="高度（256~4096，自动对齐32的倍数）">
               <span class="muted-text">px</span>
             </div>
           </div>
@@ -361,6 +416,13 @@
                 <input type="number" id="advWindowFrames" placeholder="0=自动不切分，低显存可填 73" min="0" max="481">
               </label>
               <label class="adv-field">
+                <span>精修器驻留 (--refiner-residency)</span>
+                <select id="advRefinerResidency">
+                  <option value="">自动 (auto)</option>
+                  <option value="host">放系统内存 (host · 省~1.5G显存)</option>
+                </select>
+              </label>
+              <label class="adv-field">
                 <span>LoRA 权重</span>
                 <select id="advLora">
                   <option value="">默认 / 不指定</option>
@@ -452,12 +514,22 @@
                   <option value="off">关闭 (off)</option>
                 </select>
               </label>
+              <label class="adv-field">
+                <span>引导策略 (--guidance)</span>
+                <select id="advGuidance">
+                  <option value="">默认（跟随模型）</option>
+                </select>
+              </label>
+              <label class="adv-field">
+                <span>跳层引导 (--slg)</span>
+                <input type="text" id="advSlg" placeholder="如 7,8,9:scale=1.5（留空不启用）">
+              </label>
             </div>
           </div>
 
-          <!-- Pro v0.5.20 Features -->
+          <!-- Pro v0.5.22 Features -->
           <div class="adv-section">
-            <div class="adv-section-title">v0.5.20 增强控制与超分</div>
+            <div class="adv-section-title">v0.5.22 增强控制与超分</div>
             <div class="adv-grid">
               <label class="adv-field">
                 <span>画质超分 (--upscaler)</span>
@@ -466,6 +538,30 @@
               <label class="adv-field video-only-field">
                 <span>视频压缩 CRF (0-51, 越小越清晰)</span>
                 <input type="number" id="advCrf" value="16" min="0" max="51">
+              </label>
+              <label class="adv-field inline-check-field">
+                <span>人脸修复与局部重绘 (--facefix / --diff-diffusion)</span>
+                <div class="inline-pair" style="flex-wrap:wrap">
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="advFacefix">
+                    <span>✨ 人脸精修 (--facefix)</span>
+                  </label>
+                  <select id="advDiffDiffusion" class="ref-mode-select" title="局部蒙版差分扩散 (--diff-diffusion)">
+                    <option value="">差分扩散: 默认</option>
+                    <option value="auto">auto</option>
+                    <option value="on">on</option>
+                    <option value="off">off</option>
+                  </select>
+                </div>
+              </label>
+              <label class="adv-field">
+                <span>生成参数元数据 (--metadata)</span>
+                <select id="advMetadata">
+                  <option value="">默认 (内嵌 embed)</option>
+                  <option value="embed">内嵌到文件 (embed)</option>
+                  <option value="sidecar">外部 JSON (sidecar)</option>
+                  <option value="none">不写入 (none)</option>
+                </select>
               </label>
               <label class="adv-field">
                 <span>导向向量 (--dial)</span>
@@ -600,7 +696,9 @@
         <!-- Action Bar for active output -->
         <div class="preview-actions" id="previewActions" hidden>
           <button type="button" class="btn btn-secondary btn-sm" id="actOpenLocation">打开文件位置</button>
-          <button type="button" class="btn btn-primary btn-sm" id="actContinueLastFrame" hidden>提取尾帧续拍</button>
+          <button type="button" class="btn btn-primary btn-sm" id="actNativeExtend" hidden>⏩ 原生续拍</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="actRedubVideo" hidden>🎙️ 换配音</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="actContinueLastFrame" hidden>提取尾帧续拍</button>
           <button type="button" class="btn btn-ghost btn-sm" id="actReuseParams">复用参数</button>
           <button type="button" class="btn btn-ghost btn-sm" id="actUseAsRef">设为参考图</button>
           <button type="button" class="btn btn-ghost btn-sm" id="actCopyPrompt">复制提示词</button>
@@ -741,6 +839,11 @@
             </div>
           </div>
           <p class="muted-text" id="daemonStatusText">当前未常驻，每次生成结束后立即释放全部显存；启用后模型留在显存中，连续生图/生视频省去重复读盘时间。</p>
+          <div class="openai-api-row" id="daemonOpenAiRow" hidden>
+            <span class="muted-text">OpenAI 兼容接口：</span>
+            <code class="mono" id="daemonOpenAiUrl"></code>
+            <button type="button" class="btn btn-ghost btn-xs" id="copyOpenAiUrlBtn">复制 API 地址</button>
+          </div>
         </div>
 
         <div class="upgrade-box">

@@ -1562,6 +1562,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             return "请先填写画面描述（提示词）"
         if mode == "fl2va" and not str(params.get("first_frame") or "").strip():
             return "首尾帧视频模式需要至少上传一张「首帧图」"
+        if mode == "extend" and not str(params.get("extend_video") or "").strip():
+            return "视频续拍模式需要先上传一段「源视频」"
+        if mode == "dub" and not str(params.get("dub_video") or "").strip():
+            return "视频配音模式需要先上传一段「待配音视频」"
         if mode == "edit" and not str(params.get("canvas") or "").strip():
             return "图像编辑模式需要先上传一张「原图」"
         refs = params.get("refs") or []
@@ -1590,7 +1594,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         chosen_ckpt = str(params.get("checkpoint") or "").strip()
         chosen_preset = str(params.get("preset") or "").strip()
         mode = str(params.get("mode") or "ref2va")
-        is_video = mode in ("ref2va", "t2va", "fl2va")
+        is_video = mode in ("ref2va", "t2va", "fl2va", "extend", "dub")
         defaults = models_info.get("default_checkpoints") or {}
         readiness = models_info.get("readiness") or {}
 
